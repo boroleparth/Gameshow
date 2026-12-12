@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "pairs": [
     {
       "id": "who-001",
@@ -30,7 +30,7 @@
       "category": "who-here",
       "answerType": "person-in-room",
       "main": "Who here would be the first suspect if money went missing?",
-      "decoy": "Who here would be the first to offer to split the bill?",
+      "decoy": "Who here would be the first to ask to borrow money?",
       "spice": 3
     },
     {
@@ -53,8 +53,8 @@
       "id": "num-001",
       "category": "numbers",
       "answerType": "number",
-      "main": "How many lies have you told today?",
-      "decoy": "How many messages have you sent today?",
+      "main": "How many times have you lied today?",
+      "decoy": "How many times have you apologised today?",
       "spice": 2
     },
     {
@@ -109,8 +109,8 @@
       "id": "obj-002",
       "category": "objects",
       "answerType": "object",
-      "main": "What's the creepiest thing you could find in a hotel room?",
-      "decoy": "What's the best surprise you could find in a hotel room?",
+      "main": "What's the most suspicious thing to leave behind in a hotel room?",
+      "decoy": "What's the most useful thing to pack for a hotel stay?",
       "spice": 2
     },
     {
@@ -149,8 +149,8 @@
       "id": "obj-007",
       "category": "objects",
       "answerType": "object",
-      "main": "What's the weirdest thing you could find in a stranger's fridge?",
-      "decoy": "What's the best thing you could find in a friend's fridge?",
+      "main": "What's the most suspicious thing to find in someone's freezer?",
+      "decoy": "What's the most useful thing to keep in your freezer?",
       "spice": 1
     },
     {
@@ -181,8 +181,8 @@
       "id": "plc-002",
       "category": "places",
       "answerType": "place",
-      "main": "Where's the worst place to fall asleep?",
-      "decoy": "Where's the best place to take a nap?",
+      "main": "Where's the most embarrassing place you've fallen asleep?",
+      "decoy": "Where's the most comfortable place you've fallen asleep?",
       "spice": 1
     },
     {
@@ -222,7 +222,7 @@
       "category": "actions",
       "answerType": "action",
       "main": "What's the most suspicious thing to do in a lift?",
-      "decoy": "What's the most polite thing to do in a lift?",
+      "decoy": "What's the most awkward thing to do in a lift?",
       "spice": 2
     },
     {
@@ -269,8 +269,8 @@
       "id": "word-001",
       "category": "words",
       "answerType": "word",
-      "main": "What's the most suspicious thing to say to airport security?",
-      "decoy": "What's the most polite thing to say to airport security?",
+      "main": "What's the most suspicious thing to say on a phone call in public?",
+      "decoy": "What's the most embarrassing thing to say on a phone call in public?",
       "spice": 2
     },
     {
@@ -278,23 +278,23 @@
       "category": "words",
       "answerType": "word",
       "main": "What's the most suspicious text to get at 3 AM?",
-      "decoy": "What's the best text to get at 3 AM?",
+      "decoy": "What's the most annoying text to get at 3 AM?",
       "spice": 2
     },
     {
       "id": "word-003",
       "category": "words",
       "answerType": "word",
-      "main": "What would you write in a ransom note?",
-      "decoy": "What would you write in a birthday card?",
-      "spice": 3
+      "main": "What would you write in a secret note slipped under someone's door?",
+      "decoy": "What would you write on a note left for your flatmate?",
+      "spice": 2
     },
     {
       "id": "word-004",
       "category": "words",
       "answerType": "word",
       "main": "What's the most suspicious thing to say on a first date?",
-      "decoy": "What's the best thing to say on a first date?",
+      "decoy": "What's the most awkward thing to say on a first date?",
       "spice": 2
     },
     {
@@ -309,8 +309,8 @@
       "id": "word-006",
       "category": "words",
       "answerType": "word",
-      "main": "What's the most suspicious thing to whisper in a lift?",
-      "decoy": "What's the nicest thing to say to a stranger in a lift?",
+      "main": "What's the most suspicious thing to shout in a crowded place?",
+      "decoy": "What's the most embarrassing thing to shout in a crowded place?",
       "spice": 2
     },
     {
@@ -342,7 +342,7 @@
       "category": "food",
       "answerType": "food",
       "main": "What's the most suspicious thing to order at a restaurant?",
-      "decoy": "What's the safest thing to order at a restaurant?",
+      "decoy": "What's the weirdest thing to order at a restaurant?",
       "spice": 2
     },
     {
@@ -358,7 +358,7 @@
       "category": "time",
       "answerType": "time",
       "main": "What's the most suspicious time to get a phone call?",
-      "decoy": "What's the best time to call someone?",
+      "decoy": "What's the worst time to get a phone call?",
       "spice": 2
     },
     {
@@ -374,15 +374,15 @@
       "category": "time",
       "answerType": "time",
       "main": "What's the most suspicious time to be at the gym?",
-      "decoy": "What's the best time to go to the gym?",
+      "decoy": "What's the emptiest time at the gym?",
       "spice": 1
     },
     {
       "id": "ani-001",
       "category": "animals",
       "answerType": "animal",
-      "main": "What's the most suspicious animal to keep as a pet?",
-      "decoy": "What's the most useful animal to keep as a pet?",
+      "main": "What's the most suspicious pet to own?",
+      "decoy": "What's the most high-maintenance pet to own?",
       "spice": 2
     },
     {
@@ -406,7 +406,7 @@
       "category": "money",
       "answerType": "money",
       "main": "How much cash in your wallet would look suspicious?",
-      "decoy": "How much cash do you usually carry?",
+      "decoy": "How much cash in your wallet would make you nervous walking home?",
       "spice": 2
     },
     {
@@ -414,7 +414,7 @@
       "category": "money",
       "answerType": "money",
       "main": "How much would you pay to see someone's search history?",
-      "decoy": "How much would you pay for a new phone?",
+      "decoy": "How much would you pay to see someone's screen time report?",
       "spice": 2
     },
     {
@@ -430,7 +430,7 @@
       "category": "money",
       "answerType": "money",
       "main": "How much would you charge to keep a secret forever?",
-      "decoy": "How much would you charge to babysit for a weekend?",
+      "decoy": "How much would you charge to pretend to be someone's date at a wedding?",
       "spice": 2
     },
     {
@@ -438,7 +438,7 @@
       "category": "colours",
       "answerType": "colour",
       "main": "What's the most suspicious colour for a van?",
-      "decoy": "What's the best colour for a car?",
+      "decoy": "What's the most boring colour for a car?",
       "spice": 3
     },
     {
@@ -454,7 +454,7 @@
       "category": "colours",
       "answerType": "colour",
       "main": "What colour should a spy wear?",
-      "decoy": "What colour should a wedding guest wear?",
+      "decoy": "What colour should you wear to a job interview?",
       "spice": 1
     }
   ]
