@@ -184,7 +184,7 @@ textarea { resize: none; }
   font: 600 0.95rem var(--body); color: var(--yellow); background: rgba(42, 21, 48, 0.85); border: none; border-radius: 999px; padding: 6px 14px; cursor: pointer;
 }
 .vote-screen { padding: 0; display: flex; flex-direction: column; }
-.vote-body { flex: 1; min-height: 0; overflow: auto; padding: 10px calc(18px + var(--safe-r)) 44px calc(18px + var(--safe-l)); display: flex; flex-direction: column; gap: 8px; }
+.vote-body { flex: 1; min-height: 0; overflow: auto; padding: 10px calc(18px + var(--safe-r)) 52px calc(18px + var(--safe-l)); display: flex; flex-direction: column; gap: 8px; }
 .vote-title { font-size: 1.35rem; }
 .vote-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
 .vote-btn {
@@ -394,6 +394,9 @@ textarea { resize: none; }
 
 /* Short landscape phones */
 @media (max-height: 430px) {
+  .vote-body { gap: 6px; padding-top: 6px; }
+  .vote-title { font-size: 1.15rem; }
+  .vote-btn { min-height: 44px; padding: 6px 8px; font-size: 1rem; }
   .home { padding-top: 10px; padding-bottom: 10px; gap: 20px; }
   .home-panel { max-height: calc(100dvh - 20px); }
   .home-panel .stack { gap: 8px; }
