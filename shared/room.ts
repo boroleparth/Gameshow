@@ -1,7 +1,7 @@
 // Game rules and round flow. Runs on the host laptop, in the browser.
 import {
   DEFAULT_SETTINGS, MAX_NAME, MAX_PLAYERS, MIN_PLAYERS,
-  type HostView, type Pair, type Phase, type PlayerView, type RoundSummary, type Settings,
+  type HostView, type MyResult, type Pair, type Phase, type PlayerView, type RoundSummary, type Settings, type VoteLine, type Voting,
 } from "./types";
 
 export class GameError extends Error {}
@@ -11,6 +11,8 @@ export interface Player {
   name: string;
   token: string | null; // set once a phone claims the seat
   connected: boolean;
+  score: number;        // points across games in this room
+  delta: number;        // points from the latest scored round
 }
 
 interface Round {
@@ -21,6 +23,8 @@ interface Round {
   imposters: string[];
   participants: string[];
   locked: string[];
+  votes: Record<string, string>; // voter id -> target id
+  scored?: boolean;
 }
 
 const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I or O
@@ -108,9 +112,9 @@ export class Room {
   static restore(s: RoomSnapshot, bank: Pair[]): Room {
     const r = new Room(s.code, bank);
     r.settings = { ...DEFAULT_SETTINGS, ...s.settings };
-    r.players = s.players.map((p) => ({ ...p, connected: false }));
+    r.players = s.players.map((p) => ({ ...p, score: p.score ?? 0, delta: p.delta ?? 0, connected: false }));
     r.phase = s.phase;
-    r.round = s.round;
+    r.round = s.round ? { ...s.round, votes: s.round.votes ?? {} } : null;
     r.roundNumber = s.roundNumber;
     r.history = s.history;
     r.notice = s.notice;
@@ -141,7 +145,7 @@ export class Room {
     const name = cleanName(raw);
     this.assertUnique(name);
     this.assertRoom();
-    const p: Player = { id: newId(), name, token: null, connected: false };
+    const p: Player = { id: newId(), name, token: null, connected: false, score: 0, delta: 0 };
     this.players.push(p);
     return p;
   }
@@ -157,7 +161,7 @@ export class Room {
       return existing;
     }
     this.assertRoom();
-    const p: Player = { id: newId(), name, token: newId(24), connected: false };
+    const p: Player = { id: newId(), name, token: newId(24), connected: false, score: 0, delta: 0 };
     this.players.push(p);
     return p;
   }
@@ -195,6 +199,8 @@ export class Room {
     if (!r || !r.participants.includes(id)) return;
     r.participants = r.participants.filter((x) => x !== id);
     r.locked = r.locked.filter((x) => x !== id);
+    delete r.votes[id];
+    for (const [voter, target] of Object.entries(r.votes)) if (target === id) delete r.votes[voter];
     if (r.imposters.includes(id)) {
       r.imposters = r.imposters.filter((x) => x !== id);
       if (r.imposters.length === 0 && this.phase === "question")
@@ -251,7 +257,7 @@ export class Room {
     const { main, decoy } = this.draw();
     const count = this.settings.imposters === 2 && players.length >= 10 ? 2 : 1;
     const ids = players.map((p) => p.id);
-    this.round = { id: newId(8), n, main, decoy, imposters: this.pickImposters(ids, count), participants: ids, locked: [] };
+    this.round = { id: newId(8), n, main, decoy, imposters: this.pickImposters(ids, count), participants: ids, locked: [], votes: {} };
     this.phase = "question";
   }
 
@@ -310,6 +316,73 @@ export class Room {
     if (!r.locked.includes(playerId)) r.locked.push(playerId);
   }
 
+  /** A vote can be cast once you've locked in, and changed until Show imposter. */
+  vote(playerId: string, roundId: string, target: string) {
+    const r = this.round;
+    if (!r || r.id !== roundId || (this.phase !== "question" && this.phase !== "reveal")) throw new GameError("Voting is closed.");
+    if (!r.participants.includes(playerId)) throw new GameError("You're not in this round.");
+    if (this.phase === "question" && !r.locked.includes(playerId)) throw new GameError("Lock in your answer first.");
+    if (!r.participants.includes(target)) throw new GameError("That player isn't in this round.");
+    r.votes[playerId] = target;
+  }
+
+  private canVote(id: string) {
+    const r = this.round!;
+    return this.phase === "reveal" || (this.phase === "question" && r.locked.includes(id));
+  }
+
+  private votingFor(id: string): Voting {
+    const r = this.round!;
+    return {
+      options: r.participants.map((pid) => ({ id: pid, name: this.player(pid)?.name ?? "?" })),
+      myVote: r.votes[id] ?? null,
+    };
+  }
+
+  /**
+   * Points for the round:
+   * - a vote for an imposter earns the voter 1 point (voting for yourself earns nothing);
+   * - an imposter nobody else voted for earns 1 point (their own vote doesn't count).
+   */
+  private score(): { lines: VoteLine[]; imposterScored: boolean[] } {
+    const r = this.round!;
+    if (r.scored) return this.lastScore(r);
+    for (const p of this.players) p.delta = 0;
+    const lines: VoteLine[] = [];
+    for (const voter of r.participants) {
+      const target = r.votes[voter] ?? null;
+      const point = !!target && target !== voter && r.imposters.includes(target);
+      const p = this.player(voter);
+      if (point && p) { p.score++; p.delta++; }
+      lines.push({ voter: p?.name ?? "?", target: target ? this.player(target)?.name ?? "?" : null, point });
+    }
+    const imposterScored = r.imposters.map((imp) => {
+      const caught = Object.entries(r.votes).some(([voter, target]) => target === imp && voter !== imp);
+      const p = this.player(imp);
+      if (!caught && p) { p.score++; p.delta++; }
+      return !caught;
+    });
+    r.scored = true;
+    return { lines, imposterScored };
+  }
+
+  private lastScore(r: Round) {
+    const h = this.history.find((x) => x.n === r.n && x.main === r.main);
+    return { lines: h?.votes ?? [], imposterScored: h?.imposterScored ?? [] };
+  }
+
+  resetScores() {
+    for (const p of this.players) { p.score = 0; p.delta = 0; }
+  }
+
+  private result(id: string): MyResult {
+    const r = this.round!;
+    const p = this.player(id)!;
+    const target = r.votes[id];
+    const caughtBy = Object.entries(r.votes).filter(([voter, t]) => r.imposters.includes(t) && !r.imposters.includes(voter)).length;
+    return { votedFor: target ? this.player(target)?.name ?? null : null, points: p.delta, total: p.score, caughtBy };
+  }
+
   allLocked() {
     const r = this.round;
     return !!r && r.participants.every((id) => r.locked.includes(id));
@@ -325,7 +398,8 @@ export class Room {
   showImposter() {
     this.assertPhase("reveal");
     const r = this.round!;
-    this.history.push({ n: r.n, main: r.main, decoy: r.decoy, imposterNames: this.imposterNames() });
+    const { lines, imposterScored } = this.score();
+    this.history.push({ n: r.n, main: r.main, decoy: r.decoy, imposterNames: this.imposterNames(), votes: lines, imposterScored });
     this.phase = "imposter";
   }
 
@@ -374,11 +448,11 @@ export class Room {
     const locked = r.locked.includes(id);
     switch (this.phase) {
       case "question":
-        return { kind: "question", name, roundId: r.id, question: isImposter ? r.decoy : r.main, locked, answerLength: this.settings.answerLength };
+        return { kind: "question", name, roundId: r.id, question: isImposter ? r.decoy : r.main, locked, answerLength: this.settings.answerLength, ...(this.canVote(id) ? { voting: this.votingFor(id) } : {}) };
       case "reveal":
-        return { kind: "reveal", name, roundId: r.id, main: r.main, locked };
+        return { kind: "reveal", name, roundId: r.id, main: r.main, locked, voting: this.votingFor(id) };
       case "imposter":
-        return { kind: "imposter", name, roundId: r.id, youWereImposter: isImposter, imposterNames: this.imposterNames(), decoy: r.decoy, main: r.main };
+        return { kind: "imposter", name, roundId: r.id, youWereImposter: isImposter, imposterNames: this.imposterNames(), decoy: r.decoy, main: r.main, result: this.result(id) };
     }
   }
 
@@ -398,7 +472,11 @@ export class Room {
         connected: p.connected,
         inRound: !!r?.participants.includes(p.id),
         locked: !!r?.locked.includes(p.id),
+        voted: !!r && p.id in r.votes,
       })),
+      votedCount: r ? Object.keys(r.votes).length : 0,
+      scores: [...this.players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+        .map((p) => ({ id: p.id, name: p.name, score: p.score, delta: p.delta })),
       history: this.history,
       notice: this.notice,
       bankSize,
@@ -407,6 +485,9 @@ export class Room {
     if (r && this.phase === "imposter") {
       v.imposterNames = this.imposterNames();
       v.decoy = r.decoy;
+      const last = this.history[this.history.length - 1];
+      v.votes = last?.votes ?? [];
+      v.imposterScored = last?.imposterScored ?? [];
     }
     return v;
   }

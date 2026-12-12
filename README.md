@@ -7,7 +7,7 @@ A party game that runs in the browser. A laptop connected to the TV hosts the ro
 - 4 to 20 players, one phone each, built around groups of 8 or 9.
 - The host laptop shows the room code, QR code and every reveal on the TV. Space moves the game on.
 - Phones play in landscape and can install the app (Android: Install button; iPhone: Share, then Add to Home Screen).
-- No accounts, no server and no voting or scores in the app. 93 question pairs ship with it.
+- No accounts and no server. Voting and points are built in. 93 question pairs ship with it.
 
 ## How to play
 
@@ -17,7 +17,7 @@ A party game that runs in the browser. A laptop connected to the TV hosts the ro
 4. Press **Space** to reveal the real question on the TV and every phone. Argue, then point at your suspect on three.
 5. Press **Space** to show the imposter, then again for the next round.
 
-Keys on the TV: Space (next step), N (add a name), S (settings), F (force reveal), K (skip round), E (end game), Q (close room).
+Keys on the TV: Space (next step), N (add a name), S (settings), P (scores), F (force reveal), K (skip round), E (end game), Q (close room).
 
 ## How it works
 
@@ -30,6 +30,8 @@ There is no game server. The host laptop runs the game in the browser, and each 
 | Laptop and phone networking (PeerJS) | `src/net/` |
 | TV screen, phone screens, join screen | `src/screens/` |
 | Question bank (93 pairs) | `shared/questions.json` |
+
+Voting and points: once a player locks in, they can swipe between their answer and a vote page, and change their vote until Show imposter. A vote for the imposter earns 1 point; voting for yourself earns nothing. An imposter nobody else voted for earns 1 point. The TV shows how many have voted, then every vote at Show imposter. Points stack across games in the room (press P for the scoreboard) until the host resets them or closes the room.
 
 Choosing the imposter: a shuffle bag. Everyone is the imposter once, in random order, before anyone repeats, and nobody is picked two rounds in a row. A player who joins mid-game is added to the current cycle, and Skip round gives the skipped imposter their turn back.
 

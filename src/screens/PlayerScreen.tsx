@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { PlayerView } from "../../shared/types";
-import { lock as sendLock } from "../net/phone";
+import type { MyResult, PlayerView, Voting } from "../../shared/types";
+import { lock as sendLock, vote as sendVote } from "../net/phone";
 import { loadAnswer, saveAnswer } from "../session";
 import { FitText } from "../components/FitText";
 import { useWakeLock } from "../device";
@@ -21,18 +21,27 @@ export function PlayerScreen({ me, code, sound }: { me: PlayerView; code: string
     case "gameover":
       return <Waiting name={me.name} title="Thanks for playing" text="The host can start a new game from the TV." />;
     case "question":
-      return locked
-        ? <AnswerFull name={me.name} answer={loadAnswer(code, roundId)} />
-        : <Question key={roundId} me={me} code={code} />;
+      if (!locked) return <Question key={roundId} me={me} code={code} />;
+      return (
+        <Pager key={roundId} voted={me.voting?.myVote ? nameOf(me.voting, me.voting.myVote) : null}
+          answer={<AnswerFull name={me.name} answer={loadAnswer(code, roundId)} />}
+          vote={me.voting && <VotePage roundId={roundId} voting={me.voting} label="Your question" question={me.question} myId={null} name={me.name} />}
+        />
+      );
     case "reveal":
       return (
-        <div className="screen reveal">
-          <div className="reveal-band" role="status" aria-live="polite">
-            <span className="band-label">The question was</span>
-            <span className="band-q">{me.main}</span>
-          </div>
-          <AnswerFull name={me.name} answer={locked ? loadAnswer(code, roundId) : ""} empty="No answer locked in" />
-        </div>
+        <Pager key={roundId} voted={me.voting.myVote ? nameOf(me.voting, me.voting.myVote) : null}
+          answer={
+            <div className="screen reveal">
+              <div className="reveal-band" role="status" aria-live="polite">
+                <span className="band-label">The question was</span>
+                <span className="band-q">{me.main}</span>
+              </div>
+              <AnswerFull name={me.name} answer={locked ? loadAnswer(code, roundId) : ""} empty="No answer locked in" />
+            </div>
+          }
+          vote={<VotePage roundId={roundId} voting={me.voting} label="The question was" question={me.main} myId={null} name={me.name} />}
+        />
       );
     case "imposter":
       return me.youWereImposter ? (
@@ -42,6 +51,7 @@ export function PlayerScreen({ me, code, sound }: { me: PlayerView; code: string
           <h1 className="imposter-title">You were the imposter</h1>
           <p className="imposter-q"><span className="small">Your question was</span><br />{me.decoy}</p>
           {me.imposterNames.length > 1 && <p className="small">Imposters: {me.imposterNames.join(" and ")}</p>}
+          <ImposterPoints r={me.result} />
         </div>
       ) : (
         <div className="screen imposter-crew" role="status">
@@ -49,6 +59,7 @@ export function PlayerScreen({ me, code, sound }: { me: PlayerView; code: string
           <p className="small">{me.imposterNames.length > 1 ? "The imposters were" : "The imposter was"}</p>
           <h1 className="crew-title"><span aria-hidden="true">🕵️ </span>{me.imposterNames.join(" and ")}</h1>
           <p className="crew-q"><span className="small">Their question:</span> {me.decoy}</p>
+          <CrewPoints r={me.result} imposters={me.imposterNames} />
         </div>
       );
   }
@@ -130,4 +141,96 @@ function useScreenSounds(me: PlayerView, sound: boolean) {
     else if (me.kind === "reveal") play("reveal", sound);
     else if (me.kind === "imposter") play(me.youWereImposter ? "imposter" : "crew", sound);
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+const nameOf = (v: Voting, id: string) => v.options.find((o) => o.id === id)?.name ?? "";
+
+/** Two pages side by side: hold your answer up, or swipe across to vote. */
+function Pager({ answer, vote, voted }: { answer: React.ReactNode; vote: React.ReactNode | undefined; voted: string | null }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [page, setPage] = useState(0);
+  const go = (i: number) => {
+    const el = ref.current;
+    if (el) el.scrollTo({ left: i * el.clientWidth, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest("input, textarea")) return;
+      if (e.key === "ArrowRight") go(1);
+      if (e.key === "ArrowLeft") go(0);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  if (!vote) return <>{answer}</>;
+  return (
+    <div className="pager-wrap">
+      <div className="pager" ref={ref} onScroll={(e) => {
+        const el = e.currentTarget;
+        setPage(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
+      }}>
+        <section className="page" aria-label="Your answer" aria-hidden={page !== 0}>{answer}</section>
+        <section className="page" aria-label="Vote" aria-hidden={page !== 1}>{vote}</section>
+      </div>
+      <div className="pager-dots">
+        <button aria-label="Show your answer" aria-current={page === 0} className={page === 0 ? "on" : ""} onClick={() => go(0)} />
+        <button aria-label="Show voting" aria-current={page === 1} className={page === 1 ? "on" : ""} onClick={() => go(1)} />
+      </div>
+      {page === 0 && (
+        <button className="pager-hint" onClick={() => go(1)}>{voted ? `Voted: ${voted} ✓` : "Swipe to vote →"}</button>
+      )}
+    </div>
+  );
+}
+
+function VotePage({ roundId, voting, label, question, name }: { roundId: string; voting: Voting; label: string; question: string; myId: string | null; name: string }) {
+  const [pending, setPending] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const chosen = pending ?? voting.myVote;
+  useEffect(() => { setPending(null); }, [voting.myVote]);
+  const pick = async (id: string) => {
+    setPending(id);
+    setError("");
+    const r = await sendVote(roundId, id);
+    if (!r.ok) { setPending(null); setError(r.error); }
+  };
+  return (
+    <div className="screen vote-screen">
+      <div className="reveal-band">
+        <span className="band-label">{label}</span>
+        <span className="band-q">{question}</span>
+      </div>
+      <div className="vote-body">
+        <h2 className="vote-title">Who's the imposter?</h2>
+        <div className="vote-grid" role="radiogroup" aria-label="Vote for the imposter">
+          {voting.options.map((o) => (
+            <button key={o.id} role="radio" aria-checked={chosen === o.id} className={`vote-btn ${chosen === o.id ? "sel" : ""}`} onClick={() => pick(o.id)}>
+              {o.name}{o.name === name ? " (you)" : ""}{chosen === o.id ? " ✓" : ""}
+            </button>
+          ))}
+        </div>
+        {error ? <p className="error" role="alert">{error}</p> : <p className="small muted">You can change your vote until the host shows the imposter.</p>}
+      </div>
+    </div>
+  );
+}
+
+function CrewPoints({ r, imposters }: { r: MyResult; imposters: string[] }) {
+  const right = r.votedFor !== null && imposters.includes(r.votedFor);
+  return (
+    <div className="points-line">
+      <p>{r.votedFor ? `You voted for ${r.votedFor}` : "You didn't vote"}</p>
+      <p className={`pts ${right ? "" : "zero"}`}>{right ? "+1 point" : "No point"} · {r.total} total</p>
+    </div>
+  );
+}
+
+function ImposterPoints({ r }: { r: MyResult }) {
+  return (
+    <div className="points-line">
+      <p className="pts on-red">
+        {r.caughtBy === 0 ? "Nobody caught you · +1 point" : `${r.caughtBy} ${r.caughtBy === 1 ? "person" : "people"} caught you · no point`} · {r.total} total
+      </p>
+    </div>
+  );
 }

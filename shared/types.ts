@@ -63,10 +63,37 @@ export type Phase = "lobby" | "question" | "reveal" | "imposter" | "gameover";
 export type PlayerView =
   | { kind: "lobby"; name: string }
   | { kind: "waiting"; name: string } // late joiner, or sitting out this round
-  | { kind: "question"; name: string; roundId: string; question: string; locked: boolean; answerLength: number }
-  | { kind: "reveal"; name: string; roundId: string; main: string; locked: boolean }
-  | { kind: "imposter"; name: string; roundId: string; youWereImposter: boolean; imposterNames: string[]; decoy: string; main: string }
+  | { kind: "question"; name: string; roundId: string; question: string; locked: boolean; answerLength: number; voting?: Voting }
+  | { kind: "reveal"; name: string; roundId: string; main: string; locked: boolean; voting: Voting }
+  | { kind: "imposter"; name: string; roundId: string; youWereImposter: boolean; imposterNames: string[]; decoy: string; main: string; result: MyResult }
   | { kind: "gameover"; name: string };
+
+/** Voting on a phone: everyone in the round (yourself included) and your current vote. */
+export interface Voting {
+  options: { id: string; name: string }[];
+  myVote: string | null;
+}
+
+/** A phone's own outcome at Show imposter. */
+export interface MyResult {
+  votedFor: string | null; // name
+  points: number;          // earned this round
+  total: number;           // running total
+  caughtBy: number;        // how many others voted for the imposter (shown to the imposter)
+}
+
+export interface VoteLine {
+  voter: string;
+  target: string | null; // null = didn't vote
+  point: boolean;
+}
+
+export interface ScoreLine {
+  id: string;
+  name: string;
+  score: number;
+  delta: number; // points from the latest round
+}
 
 export interface HostPlayer {
   id: string;
@@ -75,6 +102,7 @@ export interface HostPlayer {
   connected: boolean;
   inRound: boolean;
   locked: boolean;
+  voted: boolean;
 }
 
 export interface RoundSummary {
@@ -82,6 +110,8 @@ export interface RoundSummary {
   main: string;
   decoy: string;
   imposterNames: string[];
+  votes?: VoteLine[];
+  imposterScored?: boolean[]; // per imposter: nobody caught them
 }
 
 /** What the host device may know. Never contains answers, and never the imposter before Show imposter. */
@@ -96,6 +126,10 @@ export interface HostView {
   imposterNames?: string[];     // from Show imposter on
   decoy?: string;               // from Show imposter on
   history: RoundSummary[];
+  votedCount: number;          // during question and reveal
+  votes?: VoteLine[];          // from Show imposter on
+  imposterScored?: boolean[];  // from Show imposter on
+  scores: ScoreLine[];
   notice?: string;
   bankSize: number;
 }
@@ -117,6 +151,7 @@ export type Request =
   | { type: "join"; name: string }
   | { type: "resume"; playerId: string; token: string }
   | { type: "lock"; roundId: string }
+  | { type: "vote"; roundId: string; target: string }
   | { type: "leave" };
 
 export type ToHost = { t: "req"; id: number; req: Request };
@@ -140,7 +175,8 @@ export type HostAction =
   | { type: "skip" }
   | { type: "next" }
   | { type: "end" }
-  | { type: "newGame" };
+  | { type: "newGame" }
+  | { type: "resetScores" };
 
 /** Peer id the host laptop registers for a room code. */
 export const peerIdFor = (code: string) => `offscript-v1-${code.toUpperCase()}`;

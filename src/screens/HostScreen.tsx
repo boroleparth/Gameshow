@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { HostAction, HostPlayer, HostView, Settings } from "../../shared/types";
+import type { HostAction, HostPlayer, HostView, ScoreLine, Settings } from "../../shared/types";
 import { CATEGORIES, MAX_NAME, MAX_PLAYERS, MIN_PLAYERS } from "../../shared/types";
 import { closeRoom, hostAction, useHost } from "../net/host";
 import { setMode } from "../mode";
@@ -18,6 +18,7 @@ interface Btn { label: string; key: string; action: HostAction | (() => void); p
 function Tv({ h, status, error }: { h: HostView; status: string; error: string | null }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [scoresOpen, setScoresOpen] = useState(false);
   const [actionError, setActionError] = useState("");
   const joinUrl = `${location.origin}${import.meta.env.BASE_URL}?room=${h.code}`;
   const displayUrl = `${location.host}${import.meta.env.BASE_URL}`.replace(/\/$/, "");
@@ -63,16 +64,22 @@ function Tv({ h, status, error }: { h: HostView; status: string; error: string |
       right.push({ label: "New game", key: "Space", action: { type: "newGame" }, primary: true });
       break;
   }
+  if (h.phase === "imposter" || h.phase === "lobby") left.push({ label: "Scores", key: "P", action: () => setScoresOpen(true) });
   if (h.phase === "lobby") left.push({ label: "Close room", key: "Q", action: () => { if (window.confirm("Close the room for everyone?")) { closeRoom(); setMode("home"); } } });
 
   // Keyboard: Space/Enter for the main step, letters for the rest.
   const buttons = [...left, ...right];
-  const latest = useRef({ buttons, settingsOpen, adding });
-  latest.current = { buttons, settingsOpen, adding };
+  const latest = useRef({ buttons, settingsOpen, adding, scoresOpen });
+  latest.current = { buttons, settingsOpen, adding, scoresOpen };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const { buttons, settingsOpen, adding } = latest.current;
+      const { buttons, settingsOpen, adding, scoresOpen } = latest.current;
       if (settingsOpen || adding || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (scoresOpen) {
+        if ([" ", "Enter", "Escape", "p", "P"].includes(e.key) && !(e.target as HTMLElement).closest("button")) { e.preventDefault(); setScoresOpen(false); }
+        return;
+      }
+      if (e.key === "p" || e.key === "P") { e.preventDefault(); setScoresOpen(true); return; }
       if ((e.target as HTMLElement).closest("input, textarea, select, button, dialog")) {
         if (e.key === " " || e.key === "Enter") return; // let focused controls handle these
       }
@@ -138,7 +145,7 @@ function Tv({ h, status, error }: { h: HostView; status: string; error: string |
         {h.phase === "question" && (
           <div className="tv-round">
             <h1 className="tv-huge">Answer on your phone</h1>
-            <p className="tv-sub" role="status" aria-live="polite">{lockedCount} of {roundPlayers.length} locked in</p>
+            <p className="tv-sub" role="status" aria-live="polite">{lockedCount} of {roundPlayers.length} locked in{h.votedCount ? ` · ${h.votedCount} voted` : ""}</p>
             <div className="tv-meter" aria-hidden="true"><div style={{ width: `${roundPlayers.length ? (lockedCount / roundPlayers.length) * 100 : 0}%` }} /></div>
             <PlayerGrid players={h.players} phase={h.phase} wide />
           </div>
@@ -147,22 +154,26 @@ function Tv({ h, status, error }: { h: HostView; status: string; error: string |
         {h.phase === "reveal" && h.main && (
           <div className="tv-reveal">
             <div className="tv-band"><p className="tv-band-label">The question was</p><p className="tv-band-q">{h.main}</p></div>
-            <p className="tv-sub">Hold up your phones. Whose answer doesn't fit?</p>
-            <p className="tv-sub muted small">Point at your suspect on the count of three!</p>
+            <p className="tv-sub" role="status" aria-live="polite">Argue it out, then vote on your phone · {h.votedCount} of {roundPlayers.length} voted</p>
+            <div className="tv-meter" aria-hidden="true"><div style={{ width: `${roundPlayers.length ? (h.votedCount / roundPlayers.length) * 100 : 0}%` }} /></div>
           </div>
         )}
 
         {h.phase === "imposter" && h.imposterNames && (
           <div className="tv-imposter" role="status">
             <p className="tv-tag"><span aria-hidden="true">⚠</span> Imposter revealed</p>
-            <p className="tv-sub muted">{h.imposterNames.length > 1 ? "The imposters were" : "The imposter was"}</p>
-            <p className="tv-imp-name">{h.imposterNames.join(" & ")}</p>
-            <p className="tv-imp-q">Their question: <b>{h.decoy}</b></p>
-            <p className="tv-imp-q2">Everyone else: {h.main}</p>
+            <p className="tv-imp-head">{h.imposterNames.length > 1 ? "The imposters were " : "The imposter was "}<span>{h.imposterNames.join(" & ")}</span></p>
+            <p className="tv-imp-q">Their question: <b>{h.decoy}</b> <span className="tv-imp-q2">· Everyone else: {h.main}</span></p>
+            {h.votes && <VoteGrid h={h} />}
           </div>
         )}
 
-        {h.phase === "gameover" && <Summary h={h} />}
+        {h.phase === "gameover" && (
+          <div className="tv-gameover">
+            <section><h2 className="tv-h2">Scores</h2><ScoreBoard scores={h.scores} /></section>
+            <section><h2 className="tv-h2">Rounds</h2><Summary h={h} /></section>
+          </div>
+        )}
 
         {h.phase !== "lobby" && h.phase !== "gameover" && h.players.some((p) => !p.inRound && p.claimed) && (
           <p className="tv-hint">Joining next round: {h.players.filter((p) => !p.inRound && p.claimed).map((p) => p.name).join(", ")}</p>
@@ -181,6 +192,16 @@ function Tv({ h, status, error }: { h: HostView; status: string; error: string |
       </footer>
 
       {settingsOpen && <SettingsDialog h={h} onClose={() => setSettingsOpen(false)} />}
+      {scoresOpen && (
+        <div className="tv-overlay" role="dialog" aria-label="Scores">
+          <header className="tv-top"><div className="tv-brand">Scores</div><span className="tv-pill">Across all games in this room</span></header>
+          <main className="tv-main"><ScoreBoard scores={h.scores} /></main>
+          <footer className="tv-foot">
+            <button className="tv-btn" onClick={() => { if (window.confirm("Reset everyone's score to 0?")) hostAction({ type: "resetScores" }); }}>Reset scores</button>
+            <button className="tv-btn primary" onClick={() => setScoresOpen(false)}>Back <kbd>Space</kbd></button>
+          </footer>
+        </div>
+      )}
     </div>
   );
 }
@@ -343,4 +364,46 @@ function useTvSounds(h: HostView) {
     else if (h.phase === "reveal") play("reveal", h.settings.sound);
     else if (h.phase === "imposter") play("imposter", h.settings.sound);
   }, [h.phase, h.settings.sound]);
+}
+
+function VoteGrid({ h }: { h: HostView }) {
+  const votes = h.votes ?? [];
+  const caught = votes.filter((v) => v.point).length;
+  const scored = h.imposterScored ?? [];
+  const names = h.imposterNames ?? [];
+  const summary = names.length > 1
+    ? names.map((n, i) => `${n}: ${scored[i] ? "nobody caught them, +1" : "caught"}`).join(" · ")
+    : scored[0] ? `Nobody caught ${names[0]} · +1 point for the imposter` : `${caught} ${caught === 1 ? "person" : "people"} caught ${names[0]} · no point for the imposter`;
+  return (
+    <>
+      <ul className="tv-votes" aria-label="Votes">
+        {votes.map((v) => (
+          <li key={v.voter} className={v.point ? "hit" : ""}>
+            {v.point && <span className="tv-plus">+1</span>}
+            <span className="tv-voter">{v.voter}</span>
+            <span className="tv-target">{v.target ? `voted ${v.target}` : "didn't vote"}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="tv-sub">{summary}</p>
+    </>
+  );
+}
+
+function ScoreBoard({ scores }: { scores: ScoreLine[] }) {
+  if (!scores.length) return <p className="tv-sub muted">No players yet.</p>;
+  let rank = 0, prev = -1;
+  const rows = scores.map((s, i) => { if (s.score !== prev) { rank = i + 1; prev = s.score; } return { ...s, rank }; });
+  return (
+    <ol className="tv-board" style={{ ["--rows" as string]: Math.ceil(rows.length / 2) }}>
+      {rows.map((s) => (
+        <li key={s.id}>
+          <span className="tv-rank">{s.rank}</span>
+          <span className="tv-bname">{s.name}</span>
+          <span className="tv-delta">{s.delta ? `+${s.delta}` : ""}</span>
+          <span className="tv-total">{s.score}</span>
+        </li>
+      ))}
+    </ol>
+  );
 }

@@ -63,6 +63,11 @@ export class HostEngine {
           this.room.lock(b.playerId, String(r.roundId));
           reply({ ok: true });
           break;
+        case "vote":
+          if (!b.playerId) throw new GameError("Join the room first.");
+          this.room.vote(b.playerId, String(r.roundId), String(r.target));
+          reply({ ok: true });
+          break;
         case "leave":
           if (b.playerId) { try { this.room.kick(b.playerId); } catch { /* gone */ } }
           b.playerId = null;
@@ -122,6 +127,7 @@ export class HostEngine {
         case "next": room.next(); break;
         case "end": room.end(); break;
         case "newGame": room.newGame(); break;
+        case "resetScores": room.resetScores(); break;
         default: throw new GameError("Unknown action.");
       }
       this.refreshConnected();

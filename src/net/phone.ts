@@ -154,6 +154,7 @@ export async function join(roomCode: string, name: string): Promise<Ack> {
 }
 
 export function lock(roundId: string) { return request({ type: "lock", roundId }); }
+export function vote(roundId: string, target: string) { return request({ type: "vote", roundId, target }); }
 
 export function leave(message?: string) {
   clearSeat();

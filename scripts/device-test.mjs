@@ -155,6 +155,25 @@ try {
   await phones[1].page.waitForSelector(".answer-fit", { timeout: 20000 });
   check((await phones[1].page.textContent(".fit-text")) === ANSWERS[1], "reloaded phone returns to its answer");
 
+  // Voting: half the phones vote before Reveal (tap the dots), checking the vote page fits.
+  const voteFor = async (p, idx) => {
+    await p.page.locator(".pager-dots button").nth(1).click();
+    await p.page.waitForSelector(".vote-grid", { timeout: 10000 });
+    await p.page.waitForTimeout(400);
+    await p.page.locator(".vote-btn").nth(idx).click();
+    await p.page.waitForSelector(".vote-btn.sel", { timeout: 10000 });
+  };
+  for (let i = 0; i < 4; i++) {
+    const p = phones[i];
+    await voteFor(p, (i + 1) % phones.length);
+    await fits(p, "vote page", [".vote-title", ".vote-btn.sel"]);
+    await p.page.screenshot({ path: `${OUT}phone-vote-${slug(p.device)}.png` });
+    await p.page.locator(".pager-dots button").nth(0).click(); // swipe back to the answer
+    await p.page.waitForTimeout(400);
+  }
+  await tv.waitForFunction(() => /4 voted/.test(document.body.textContent), null, { timeout: 10000 });
+  check(true, "TV counts votes before Reveal (4 voted)");
+
   await tv.waitForSelector("text=Reveal", { timeout: 10000 });
   await tv.keyboard.press("Space");
   for (const p of phones) await p.page.waitForSelector(".reveal-band", { timeout: 10000 });
@@ -165,6 +184,13 @@ try {
     await fits(p, "reveal screen", [".reveal-band", ".fit-text"]);
     await p.page.screenshot({ path: `${OUT}phone-reveal-${slug(p.device)}.png` });
   }
+
+  // The rest vote during Reveal, all for the same player.
+  for (let i = 4; i < phones.length; i++) await voteFor(phones[i], 0);
+  await tv.waitForFunction(() => /7 of 7 voted/.test(document.body.textContent), null, { timeout: 10000 });
+  check(true, "TV shows 7 of 7 voted at Reveal, without who voted for whom");
+  await phones[5].page.screenshot({ path: `${OUT}phone-vote-reveal-${slug(phones[5].device)}.png` });
+  await tv.screenshot({ path: `${OUT}tv-3b-reveal-votes.png` });
 
   // Laptop reload: the room comes back and phones reconnect.
   await tv.reload();
@@ -187,6 +213,15 @@ try {
     await p.page.screenshot({ path: `${OUT}phone-${red ? "imposter" : "crew"}-${slug(p.device)}.png` });
   }
   check(imposters === 1, "exactly one phone turned red");
+  let withPoints = 0;
+  for (const p of phones) if (await p.page.$(".points-line")) withPoints++;
+  check(withPoints === phones.length, `every phone shows its points (${withPoints} of ${phones.length})`);
+  check((await tv.locator(".tv-votes li").count()) === phones.length, "TV reveals every vote at Show imposter");
+  await tv.keyboard.press("p");
+  await tv.waitForSelector(".tv-overlay .tv-board", { timeout: 5000 });
+  await tv.screenshot({ path: `${OUT}tv-4b-scores.png` });
+  await tv.keyboard.press("Space");
+  await tv.waitForFunction(() => !document.querySelector(".tv-overlay"), null, { timeout: 5000 });
 
   await tv.keyboard.press("e");
   await tv.waitForSelector(".tv-summary", { timeout: 5000 });

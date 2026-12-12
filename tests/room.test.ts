@@ -252,3 +252,102 @@ describe("dealing", () => {
     expect(() => room.updateSettings({ categories: [] })).toThrow(/at least one/);
   });
 });
+
+describe("voting and points", () => {
+  function roundWith(n = 6) {
+    const { room, players } = roomWith(n);
+    room.start();
+    const r = room.round!;
+    const imp = r.imposters[0];
+    const crew = players.map((p) => p.id).filter((id) => id !== imp);
+    return { room, players, r, imp, crew };
+  }
+  const lockAll = (room: Room) => room.round!.participants.forEach((id) => room.lock(id, room.round!.id));
+
+  it("opens after you lock in, can change until Show imposter, then closes", () => {
+    const { room, r, imp, crew } = roundWith();
+    expect(() => room.vote(crew[0], r.id, imp)).toThrow(/Lock in/);
+    expect(room.playerView(crew[0])).not.toHaveProperty("voting");
+    room.lock(crew[0], r.id);
+    room.vote(crew[0], r.id, crew[1]);
+    room.vote(crew[0], r.id, imp); // changed mind
+    const v = room.playerView(crew[0]) as Extract<ReturnType<Room["playerView"]>, { kind: "question" }>;
+    expect(v.voting!.myVote).toBe(imp);
+    expect(v.voting!.options).toHaveLength(6);
+    lockAll(room); room.reveal(false);
+    room.vote(crew[1], r.id, imp);
+    room.showImposter();
+    expect(() => room.vote(crew[2], r.id, imp)).toThrow(/closed/);
+  });
+
+  it("the TV sees how many voted during the round, and who voted for whom only at Show imposter", () => {
+    const { room, r, imp, crew } = roundWith();
+    lockAll(room);
+    room.vote(crew[0], r.id, imp);
+    room.vote(crew[1], r.id, crew[2]);
+    room.reveal(false);
+    const hv = room.hostView(57);
+    expect(hv.votedCount).toBe(2);
+    expect(hv.votes).toBeUndefined();
+    for (const p of hv.players) expect(Object.keys(p).sort()).toEqual(["claimed", "connected", "id", "inRound", "locked", "name", "voted"]);
+    room.showImposter();
+    expect(room.hostView(57).votes!.filter((l) => l.point)).toHaveLength(1);
+  });
+
+  it("scores: right votes +1, wrong votes 0, imposter 0 when caught", () => {
+    const { room, r, imp, crew } = roundWith();
+    lockAll(room);
+    room.vote(crew[0], r.id, imp);
+    room.vote(crew[1], r.id, imp);
+    room.vote(crew[2], r.id, crew[3]);
+    room.reveal(false); room.showImposter();
+    const score = (id: string) => room.player(id)!.score;
+    expect(score(crew[0])).toBe(1);
+    expect(score(crew[1])).toBe(1);
+    expect(score(crew[2])).toBe(0);
+    expect(score(imp)).toBe(0);
+    const iv = room.playerView(imp) as Extract<ReturnType<Room["playerView"]>, { kind: "imposter" }>;
+    expect(iv.result.caughtBy).toBe(2);
+  });
+
+  it("imposter scores when nobody else votes for them; their own vote doesn't count or earn", () => {
+    const { room, r, imp, crew } = roundWith();
+    lockAll(room);
+    room.vote(imp, r.id, imp); // votes for themselves
+    room.vote(crew[0], r.id, crew[1]);
+    room.reveal(false); room.showImposter();
+    expect(room.player(imp)!.score).toBe(1); // nobody caught them (self-vote ignored), and no voter point
+    expect(room.hostView(57).imposterScored).toEqual([true]);
+    expect(room.hostView(57).votes!.find((l) => l.voter === room.player(imp)!.name)!.point).toBe(false);
+  });
+
+  it("points stack across games and survive a reload; reset clears them", () => {
+    const { room, r, imp, crew } = roundWith();
+    lockAll(room); room.vote(crew[0], r.id, imp); room.reveal(false); room.showImposter();
+    room.end(); room.newGame();
+    room.start();
+    const r2 = room.round!;
+    lockAll(room);
+    room.vote(crew[0], r2.id, r2.imposters[0]);
+    room.reveal(false); room.showImposter();
+    const expected = crew[0] === r2.imposters[0] ? 1 : 2;
+    expect(room.player(crew[0])!.score).toBe(expected);
+    const back = Room.restore(JSON.parse(JSON.stringify(room.snapshot())), bank.pairs);
+    expect(back.player(crew[0])!.score).toBe(expected);
+    expect(back.hostView(57).scores[0].score).toBeGreaterThanOrEqual(1);
+    back.resetScores();
+    expect(back.players.every((p) => p.score === 0)).toBe(true);
+  });
+
+  it("skipping a round throws its votes away; ending at Reveal still scores", () => {
+    const { room, r, imp, crew } = roundWith();
+    room.lock(crew[0], r.id); room.vote(crew[0], r.id, imp);
+    room.skip();
+    expect(Object.keys(room.round!.votes)).toHaveLength(0);
+    const r2 = room.round!;
+    lockAll(room); room.vote(crew[1], r2.id, r2.imposters[0]); room.reveal(false);
+    room.end();
+    expect(room.history.at(-1)!.votes).toBeDefined();
+  });
+});
+
