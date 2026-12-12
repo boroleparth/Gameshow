@@ -1,192 +1,112 @@
 {
-  "version": 2,
+  "version": 3,
   "pairs": [
     {
       "id": "who-001",
       "category": "who-here",
       "answerType": "person-in-room",
-      "main": "Who here would you trust to help you hide a body?",
-      "decoy": "Who here would you trust to help you move house at 2 AM?",
-      "spice": 3
+      "main": "Who here would be the first to get searched at the airport?",
+      "decoy": "Who here would be the first to fall asleep on a flight?",
+      "spice": 2
     },
     {
       "id": "who-002",
       "category": "who-here",
       "answerType": "person-in-room",
-      "main": "Who here would snitch on you first?",
-      "decoy": "Who here would leave a party without telling you first?",
+      "main": "Who here would you trust with your phone's passcode?",
+      "decoy": "Who here would you trust to order food for you?",
       "spice": 2
     },
     {
       "id": "who-003",
       "category": "who-here",
       "answerType": "person-in-room",
-      "main": "Who here is most likely to have a secret second phone?",
-      "decoy": "Who here is most likely to have 5,000 unread emails?",
+      "main": "Who here has the most suspicious search history?",
+      "decoy": "Who here has the most screenshots on their phone?",
       "spice": 2
     },
     {
       "id": "who-004",
       "category": "who-here",
       "answerType": "person-in-room",
-      "main": "Who here would survive longest in a zombie outbreak?",
-      "decoy": "Who here would survive longest without their phone?",
-      "spice": 1
+      "main": "Who here would be the first suspect if money went missing?",
+      "decoy": "Who here would be the first to offer to split the bill?",
+      "spice": 3
     },
     {
       "id": "who-005",
       "category": "who-here",
       "answerType": "person-in-room",
-      "main": "Who here would be the first suspect in a murder mystery?",
-      "decoy": "Who here would be the first to get lost on a group trip?",
+      "main": "Who here would last longest in a police interrogation?",
+      "decoy": "Who here would last longest in a staring contest?",
       "spice": 3
     },
     {
       "id": "who-006",
       "category": "who-here",
       "answerType": "person-in-room",
-      "main": "Who here would you never leave alone with your unlocked phone?",
-      "decoy": "Who here would you never leave alone with your food?",
-      "spice": 2
-    },
-    {
-      "id": "who-007",
-      "category": "who-here",
-      "answerType": "person-in-room",
-      "main": "Who here is secretly the most dangerous?",
-      "decoy": "Who here is secretly the most competitive?",
-      "spice": 2
-    },
-    {
-      "id": "who-008",
-      "category": "who-here",
-      "answerType": "person-in-room",
-      "main": "Who here would make the best spy?",
-      "decoy": "Who here would make the best wedding planner?",
-      "spice": 2
+      "main": "Who here would be the most suspicious at a crime scene?",
+      "decoy": "Who here would be the most useful at a crime scene?",
+      "spice": 3
     },
     {
       "id": "num-001",
       "category": "numbers",
       "answerType": "number",
-      "main": "How many lies have you told this week?",
-      "decoy": "How many cups of chai have you had this week?",
+      "main": "How many lies have you told today?",
+      "decoy": "How many messages have you sent today?",
       "spice": 2
     },
     {
       "id": "num-002",
       "category": "numbers",
       "answerType": "number",
-      "main": "How many hours could you hide inside a mall after closing?",
-      "decoy": "How many hours could you binge-watch without a break?",
+      "main": "How many people in this room know your phone password?",
+      "decoy": "How many people in this room have been to your house?",
       "spice": 2
     },
     {
       "id": "num-003",
       "category": "numbers",
       "answerType": "number",
-      "main": "How many people in this room could you beat at arm wrestling?",
-      "decoy": "How many people in this room have seen you cry?",
-      "spice": 1
+      "main": "How many hours could you hide in a mall after closing?",
+      "decoy": "How many hours could you spend shopping in a mall?",
+      "spice": 2
     },
     {
       "id": "num-004",
       "category": "numbers",
       "answerType": "number",
-      "main": "How many times have you pretended not to see someone this month?",
-      "decoy": "How many times have you been late this month?",
-      "spice": 1
+      "main": "How many times have you snooped through someone's phone?",
+      "decoy": "How many times have you lost your phone?",
+      "spice": 2
     },
     {
       "id": "num-005",
       "category": "numbers",
       "answerType": "number",
-      "main": "From 1 to 10, how good are you at lying to your parents?",
-      "decoy": "From 1 to 10, how good are you at dancing?",
+      "main": "From 1 to 10, how suspicious is your browser history?",
+      "decoy": "From 1 to 10, how messy is your phone's home screen?",
       "spice": 2
     },
     {
       "id": "num-006",
       "category": "numbers",
       "answerType": "number",
-      "main": "How many days could you survive alone in a jungle?",
-      "decoy": "How many days could you survive without your phone?",
+      "main": "How many days could you survive hiding in a forest?",
+      "decoy": "How many days could you survive camping in a forest?",
       "spice": 1
-    },
-    {
-      "id": "num-007",
-      "category": "numbers",
-      "answerType": "number",
-      "main": "At what age did you first get into serious trouble?",
-      "decoy": "At what age did you get your first phone?",
-      "spice": 2
-    },
-    {
-      "id": "num-008",
-      "category": "numbers",
-      "answerType": "number",
-      "main": "How many secrets do you know about people in this room?",
-      "decoy": "How many people in this room have you known for 5+ years?",
-      "spice": 2
     },
     {
       "id": "obj-001",
       "category": "objects",
       "answerType": "object",
-      "main": "What would you bring to a funeral?",
-      "decoy": "What would you bring on a first date?",
-      "spice": 1
+      "main": "What's the most suspicious thing to carry through airport security?",
+      "decoy": "What's the most useful thing to carry on a long flight?",
+      "spice": 2
     },
     {
       "id": "obj-002",
-      "category": "objects",
-      "answerType": "object",
-      "main": "What's the first thing you'd grab if the police knocked?",
-      "decoy": "What's the first thing you'd grab if the fire alarm went off?",
-      "spice": 3
-    },
-    {
-      "id": "obj-003",
-      "category": "objects",
-      "answerType": "object",
-      "main": "What would you smuggle into a prison?",
-      "decoy": "What would you sneak into a cinema?",
-      "spice": 3
-    },
-    {
-      "id": "obj-004",
-      "category": "objects",
-      "answerType": "object",
-      "main": "What would you hide under a floorboard?",
-      "decoy": "What would you put in a time capsule?",
-      "spice": 2
-    },
-    {
-      "id": "obj-005",
-      "category": "objects",
-      "answerType": "object",
-      "main": "What would you use as a weapon in a haunted house?",
-      "decoy": "What would you use to kill a cockroach?",
-      "spice": 2
-    },
-    {
-      "id": "obj-006",
-      "category": "objects",
-      "answerType": "object",
-      "main": "What would you accidentally leave behind at a crime scene?",
-      "decoy": "What do you always leave behind at a friend's place?",
-      "spice": 3
-    },
-    {
-      "id": "obj-007",
-      "category": "objects",
-      "answerType": "object",
-      "main": "What's the most suspicious thing in your bag right now?",
-      "decoy": "What's the most useless thing in your bag right now?",
-      "spice": 2
-    },
-    {
-      "id": "obj-008",
       "category": "objects",
       "answerType": "object",
       "main": "What's the creepiest thing you could find in a hotel room?",
@@ -194,47 +114,71 @@
       "spice": 2
     },
     {
+      "id": "obj-003",
+      "category": "objects",
+      "answerType": "object",
+      "main": "What's the most suspicious thing to buy at 3 AM?",
+      "decoy": "What's the most useful thing to buy at 3 AM?",
+      "spice": 2
+    },
+    {
+      "id": "obj-004",
+      "category": "objects",
+      "answerType": "object",
+      "main": "What's the worst thing to have in your pocket during a police search?",
+      "decoy": "What's the most useful thing to have in your pocket on a night out?",
+      "spice": 3
+    },
+    {
+      "id": "obj-005",
+      "category": "objects",
+      "answerType": "object",
+      "main": "What's the most suspicious thing to find in someone's car boot?",
+      "decoy": "What's the most useful thing to keep in your car boot?",
+      "spice": 3
+    },
+    {
+      "id": "obj-006",
+      "category": "objects",
+      "answerType": "object",
+      "main": "What's the most suspicious thing to carry into an exam?",
+      "decoy": "What's the most useful thing to carry into an exam?",
+      "spice": 2
+    },
+    {
+      "id": "obj-007",
+      "category": "objects",
+      "answerType": "object",
+      "main": "What's the weirdest thing you could find in a stranger's fridge?",
+      "decoy": "What's the best thing you could find in a friend's fridge?",
+      "spice": 1
+    },
+    {
+      "id": "obj-008",
+      "category": "objects",
+      "answerType": "object",
+      "main": "What would you hide inside a hollowed-out book?",
+      "decoy": "What would you use as a bookmark?",
+      "spice": 2
+    },
+    {
       "id": "obj-009",
       "category": "objects",
       "answerType": "object",
-      "main": "What would you bribe a security guard with?",
-      "decoy": "What would you give your teacher on the last day of school?",
+      "main": "What's the most suspicious thing to order online?",
+      "decoy": "What's the most useful thing you've ever ordered online?",
       "spice": 2
     },
     {
       "id": "plc-001",
       "category": "places",
       "answerType": "place",
-      "main": "Where would you hide after robbing a bank?",
-      "decoy": "Where would you hide if you skipped a family function?",
-      "spice": 3
+      "main": "Where's the most suspicious place to be seen at 3 AM?",
+      "decoy": "Where's the best place to be at 3 AM?",
+      "spice": 2
     },
     {
       "id": "plc-002",
-      "category": "places",
-      "answerType": "place",
-      "main": "Where would you bury treasure?",
-      "decoy": "Where would you take someone on a first date?",
-      "spice": 2
-    },
-    {
-      "id": "plc-003",
-      "category": "places",
-      "answerType": "place",
-      "main": "Where would you hold a secret meeting?",
-      "decoy": "Where would you celebrate your birthday?",
-      "spice": 2
-    },
-    {
-      "id": "plc-004",
-      "category": "places",
-      "answerType": "place",
-      "main": "Where would you go if you faked your own disappearance?",
-      "decoy": "Where would you go if you got a month off work?",
-      "spice": 3
-    },
-    {
-      "id": "plc-005",
       "category": "places",
       "answerType": "place",
       "main": "Where's the worst place to fall asleep?",
@@ -242,23 +186,71 @@
       "spice": 1
     },
     {
+      "id": "plc-003",
+      "category": "places",
+      "answerType": "place",
+      "main": "Where in your house would the police search first?",
+      "decoy": "Where in your house do you spend the most time?",
+      "spice": 3
+    },
+    {
+      "id": "plc-004",
+      "category": "places",
+      "answerType": "place",
+      "main": "Where's the most suspicious place to meet a stranger?",
+      "decoy": "Where's the best place to meet new people?",
+      "spice": 2
+    },
+    {
+      "id": "plc-005",
+      "category": "places",
+      "answerType": "place",
+      "main": "Where would you hide if you heard a noise at night?",
+      "decoy": "Where do you go at home when you need some alone time?",
+      "spice": 2
+    },
+    {
       "id": "plc-006",
       "category": "places",
       "answerType": "place",
-      "main": "Where would you go to avoid everyone you know?",
-      "decoy": "Where would you go to watch a sunset?",
-      "spice": 1
-    },
-    {
-      "id": "plc-007",
-      "category": "places",
-      "answerType": "place",
-      "main": "Where would you sleep if you were on the run?",
-      "decoy": "Where would you sleep on a long road trip?",
+      "main": "Where would you go if you had to disappear for a week?",
+      "decoy": "Where would you go if you had a free week?",
       "spice": 3
     },
     {
       "id": "act-001",
+      "category": "actions",
+      "answerType": "action",
+      "main": "What's the most suspicious thing to do in a lift?",
+      "decoy": "What's the most polite thing to do in a lift?",
+      "spice": 2
+    },
+    {
+      "id": "act-002",
+      "category": "actions",
+      "answerType": "action",
+      "main": "What's the most suspicious thing to Google at work?",
+      "decoy": "What's the most useful thing to Google at work?",
+      "spice": 2
+    },
+    {
+      "id": "act-003",
+      "category": "actions",
+      "answerType": "action",
+      "main": "What's the sneakiest thing you can do at a wedding?",
+      "decoy": "What's the most fun thing to do at a wedding?",
+      "spice": 2
+    },
+    {
+      "id": "act-004",
+      "category": "actions",
+      "answerType": "action",
+      "main": "What would look most suspicious on a CCTV camera?",
+      "decoy": "What would look funniest on a CCTV camera?",
+      "spice": 2
+    },
+    {
+      "id": "act-005",
       "category": "actions",
       "answerType": "action",
       "main": "What's something you'd only do if nobody was watching?",
@@ -266,87 +258,31 @@
       "spice": 2
     },
     {
-      "id": "act-002",
-      "category": "actions",
-      "answerType": "action",
-      "main": "What's the first thing you'd do if you turned invisible?",
-      "decoy": "What's the first thing you'd do if you won the lottery?",
-      "spice": 2
-    },
-    {
-      "id": "act-003",
-      "category": "actions",
-      "answerType": "action",
-      "main": "How would you distract a security guard?",
-      "decoy": "How would you get a waiter's attention?",
-      "spice": 2
-    },
-    {
-      "id": "act-004",
-      "category": "actions",
-      "answerType": "action",
-      "main": "What would you do if you found a locked suitcase in your car boot?",
-      "decoy": "What would you do if you found ₹500 in old jeans?",
-      "spice": 2
-    },
-    {
-      "id": "act-005",
-      "category": "actions",
-      "answerType": "action",
-      "main": "What's the first thing you'd do after escaping from prison?",
-      "decoy": "What's the first thing you do after a long flight?",
-      "spice": 3
-    },
-    {
       "id": "act-006",
       "category": "actions",
       "answerType": "action",
-      "main": "What would you do if you heard footsteps in your house at 3 AM?",
-      "decoy": "What would you do if your phone rang at 3 AM?",
-      "spice": 2
-    },
-    {
-      "id": "act-007",
-      "category": "actions",
-      "answerType": "action",
-      "main": "What's the sneakiest thing you've done at a wedding?",
-      "decoy": "What's the most fun thing you've done at a wedding?",
-      "spice": 2
-    },
-    {
-      "id": "act-008",
-      "category": "actions",
-      "answerType": "action",
-      "main": "How would you talk your way out of a speeding ticket?",
-      "decoy": "How would you talk your way out of a boring meeting?",
+      "main": "How would you sneak into a sold-out concert?",
+      "decoy": "How would you get the best spot at a concert?",
       "spice": 2
     },
     {
       "id": "word-001",
       "category": "words",
       "answerType": "word",
-      "main": "What would you say to a ghost?",
-      "decoy": "What would you say to your boss on your last day?",
+      "main": "What's the most suspicious thing to say to airport security?",
+      "decoy": "What's the most polite thing to say to airport security?",
       "spice": 2
     },
     {
       "id": "word-002",
       "category": "words",
       "answerType": "word",
-      "main": "What would you yell while running from the police?",
-      "decoy": "What would you yell at a cricket match?",
-      "spice": 3
-    },
-    {
-      "id": "word-003",
-      "category": "words",
-      "answerType": "word",
-      "main": "What would your fake name be if you went undercover?",
-      "decoy": "What would you name your first pet?",
+      "main": "What's the most suspicious text to get at 3 AM?",
+      "decoy": "What's the best text to get at 3 AM?",
       "spice": 2
     },
     {
-      "id": "word-004",
+      "id": "word-003",
       "category": "words",
       "answerType": "word",
       "main": "What would you write in a ransom note?",
@@ -354,51 +290,43 @@
       "spice": 3
     },
     {
+      "id": "word-004",
+      "category": "words",
+      "answerType": "word",
+      "main": "What's the most suspicious thing to say on a first date?",
+      "decoy": "What's the best thing to say on a first date?",
+      "spice": 2
+    },
+    {
       "id": "word-005",
       "category": "words",
       "answerType": "word",
-      "main": "What's a good password for a secret society?",
-      "decoy": "What's a good name for a family WhatsApp group?",
-      "spice": 2
+      "main": "What's the most suspicious name for a Wi-Fi network?",
+      "decoy": "What's the funniest name for a Wi-Fi network?",
+      "spice": 1
     },
     {
       "id": "word-006",
       "category": "words",
       "answerType": "word",
-      "main": "What would your last words be in a horror movie?",
-      "decoy": "What would your first words be on stage?",
+      "main": "What's the most suspicious thing to whisper in a lift?",
+      "decoy": "What's the nicest thing to say to a stranger in a lift?",
       "spice": 2
-    },
-    {
-      "id": "word-007",
-      "category": "words",
-      "answerType": "word",
-      "main": "What would you text someone to make them panic?",
-      "decoy": "What would you text someone at midnight on their birthday?",
-      "spice": 2
-    },
-    {
-      "id": "word-008",
-      "category": "words",
-      "answerType": "word",
-      "main": "What's your code phrase for \"get me out of here\"?",
-      "decoy": "What's a phrase you say way too often?",
-      "spice": 1
     },
     {
       "id": "food-001",
       "category": "food",
       "answerType": "food",
-      "main": "What food would you use to bribe a guard?",
-      "decoy": "What food would you bring to a picnic?",
+      "main": "What's the most suspicious food to bring to a party?",
+      "decoy": "What's the best food to bring to a party?",
       "spice": 2
     },
     {
       "id": "food-002",
       "category": "food",
       "answerType": "food",
-      "main": "What food would you hide in your room so nobody finds it?",
-      "decoy": "What food do you always order at a restaurant?",
+      "main": "What food would be easiest to hide something inside?",
+      "decoy": "What food is easiest to share with a group?",
       "spice": 2
     },
     {
@@ -413,20 +341,28 @@
       "id": "food-004",
       "category": "food",
       "answerType": "food",
-      "main": "What food would you never accept from a stranger?",
-      "decoy": "What food would you never share?",
+      "main": "What's the most suspicious thing to order at a restaurant?",
+      "decoy": "What's the safest thing to order at a restaurant?",
       "spice": 2
     },
     {
       "id": "food-005",
       "category": "food",
       "answerType": "food",
-      "main": "What would you eat as your last meal?",
-      "decoy": "What do you eat at 2 AM?",
-      "spice": 1
+      "main": "What food would you never accept from a stranger?",
+      "decoy": "What food would you never share?",
+      "spice": 2
     },
     {
       "id": "time-001",
+      "category": "time",
+      "answerType": "time",
+      "main": "What's the most suspicious time to get a phone call?",
+      "decoy": "What's the best time to call someone?",
+      "spice": 2
+    },
+    {
+      "id": "time-002",
       "category": "time",
       "answerType": "time",
       "main": "What time would you sneak out of the house?",
@@ -434,47 +370,55 @@
       "spice": 2
     },
     {
-      "id": "time-002",
-      "category": "time",
-      "answerType": "time",
-      "main": "What time would a ghost most likely visit you?",
-      "decoy": "What time do you usually start studying for exams?",
-      "spice": 2
-    },
-    {
       "id": "time-003",
       "category": "time",
       "answerType": "time",
-      "main": "What time would you start a secret mission?",
-      "decoy": "What time would you leave for an early flight?",
-      "spice": 2
+      "main": "What's the most suspicious time to be at the gym?",
+      "decoy": "What's the best time to go to the gym?",
+      "spice": 1
     },
     {
       "id": "ani-001",
       "category": "animals",
       "answerType": "animal",
-      "main": "Which animal could you beat in a fight?",
-      "decoy": "Which animal would you want as a pet?",
-      "spice": 1
+      "main": "What's the most suspicious animal to keep as a pet?",
+      "decoy": "What's the most useful animal to keep as a pet?",
+      "spice": 2
     },
     {
       "id": "ani-002",
       "category": "animals",
       "answerType": "animal",
-      "main": "What animal would make the best spy?",
-      "decoy": "What animal would make the best roommate?",
+      "main": "Which animal would make the best spy?",
+      "decoy": "Which animal would make the best roommate?",
       "spice": 2
     },
     {
       "id": "ani-003",
       "category": "animals",
       "answerType": "animal",
-      "main": "Which animal is secretly running the world?",
-      "decoy": "Which animal is the most overrated?",
+      "main": "Which animal is most likely plotting against us?",
+      "decoy": "Which animal is most likely to win a talent show?",
       "spice": 1
     },
     {
       "id": "mon-001",
+      "category": "money",
+      "answerType": "money",
+      "main": "How much cash in your wallet would look suspicious?",
+      "decoy": "How much cash do you usually carry?",
+      "spice": 2
+    },
+    {
+      "id": "mon-002",
+      "category": "money",
+      "answerType": "money",
+      "main": "How much would you pay to see someone's search history?",
+      "decoy": "How much would you pay for a new phone?",
+      "spice": 2
+    },
+    {
+      "id": "mon-003",
       "category": "money",
       "answerType": "money",
       "main": "How much would someone have to pay you to sleep in a graveyard?",
@@ -482,27 +426,19 @@
       "spice": 3
     },
     {
-      "id": "mon-002",
+      "id": "mon-004",
       "category": "money",
       "answerType": "money",
       "main": "How much would you charge to keep a secret forever?",
-      "decoy": "How much would you charge to delete your Instagram?",
-      "spice": 2
-    },
-    {
-      "id": "mon-003",
-      "category": "money",
-      "answerType": "money",
-      "main": "How much would you pay to read a stranger's diary?",
-      "decoy": "How much would you pay for front-row seats at your favourite concert?",
+      "decoy": "How much would you charge to babysit for a weekend?",
       "spice": 2
     },
     {
       "id": "col-001",
       "category": "colours",
       "answerType": "colour",
-      "main": "What colour would you paint a getaway car?",
-      "decoy": "What colour would you paint your dream car?",
+      "main": "What's the most suspicious colour for a van?",
+      "decoy": "What's the best colour for a car?",
       "spice": 3
     },
     {
@@ -512,6 +448,14 @@
       "main": "What colour would a villain's secret lair be?",
       "decoy": "What colour would your dream bedroom be?",
       "spice": 2
+    },
+    {
+      "id": "col-003",
+      "category": "colours",
+      "answerType": "colour",
+      "main": "What colour should a spy wear?",
+      "decoy": "What colour should a wedding guest wear?",
+      "spice": 1
     }
   ]
 }

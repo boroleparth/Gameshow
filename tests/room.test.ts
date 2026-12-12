@@ -117,9 +117,10 @@ describe("dealing", () => {
 
   it("never repeats a pair until the bank runs out, then reshuffles and tells the host", () => {
     const { room } = roomWith(4);
-    room.updateSettings({ categories: ["colours"] }); // 2 pairs
+    room.updateSettings({ categories: ["colours"] });
+    const size = bank.pairs.filter((p) => p.category === "colours").length;
     const seen = new Set<string>();
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < size; i++) {
       i === 0 ? room.start() : room.next();
       const key = [room.round!.main, room.round!.decoy].sort().join("|");
       expect(seen.has(key)).toBe(false);
