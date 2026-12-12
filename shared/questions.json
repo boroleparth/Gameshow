@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "pairs": [
     {
       "id": "who-001",
@@ -30,7 +30,7 @@
       "category": "who-here",
       "answerType": "person-in-room",
       "main": "Who here would be the first suspect if money went missing?",
-      "decoy": "Who here would be the first to ask to borrow money?",
+      "decoy": "Who here would be the first to lose their wallet on a trip?",
       "spice": 3
     },
     {
@@ -174,7 +174,7 @@
       "category": "places",
       "answerType": "place",
       "main": "Where's the most suspicious place to be seen at 3 AM?",
-      "decoy": "Where's the best place to be at 3 AM?",
+      "decoy": "Where's the weirdest place you've been at 3 AM?",
       "spice": 2
     },
     {
@@ -198,7 +198,7 @@
       "category": "places",
       "answerType": "place",
       "main": "Where's the most suspicious place to meet a stranger?",
-      "decoy": "Where's the best place to meet new people?",
+      "decoy": "Where's the most awkward place to run into someone you know?",
       "spice": 2
     },
     {
@@ -317,8 +317,8 @@
       "id": "food-001",
       "category": "food",
       "answerType": "food",
-      "main": "What's the most suspicious food to bring to a party?",
-      "decoy": "What's the best food to bring to a party?",
+      "main": "What's the most suspicious snack to bring to a party?",
+      "decoy": "What snack always disappears first at a party?",
       "spice": 2
     },
     {
