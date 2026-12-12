@@ -4,12 +4,15 @@ import { Home } from "./screens/Home";
 import { HostScreen } from "./screens/HostScreen";
 import { PlayerScreen } from "./screens/PlayerScreen";
 import { RotateOverlay } from "./components/RotateOverlay";
+import { useUpdate } from "./update";
 
 export function App() {
   const { mode } = useMode();
   const { state, resuming, connected } = usePhone();
+  const { updating } = useUpdate();
+  const banner = updating && <div className="offline updating" role="status">Updating to the latest version…</div>;
 
-  if (mode === "host") return <HostScreen />;
+  if (mode === "host") return <>{banner}<HostScreen /></>;
 
   let body;
   if (mode === "phone" && state) body = <PlayerScreen me={state.me} code={state.code} sound={state.sound} />;
@@ -25,7 +28,8 @@ export function App() {
 
   return (
     <>
-      {mode === "phone" && state && !connected && <div className="offline" role="status">Reconnecting…</div>}
+      {banner}
+      {mode === "phone" && state && !connected && !updating && <div className="offline" role="status">Reconnecting…</div>}
       {body}
       <RotateOverlay />
     </>

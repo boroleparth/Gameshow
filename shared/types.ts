@@ -147,6 +147,7 @@ export interface PlayerState {
   playerId: string;
   sound: boolean;
   me: PlayerView;
+  v?: string; // the laptop's app version: phones on an older one update themselves
 }
 
 export type Ack<T = object> = ({ ok: true } & T) | { ok: false; error: string };

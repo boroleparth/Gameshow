@@ -1,6 +1,7 @@
 import { create } from "zustand";
-import { hasSavedRoom, startHost } from "./net/host";
-import { initPhone, loadSeat } from "./net/phone";
+import { hasSavedRoom, startHost, useHost } from "./net/host";
+import { initPhone, loadSeat, usePhone } from "./net/phone";
+import { setUpdateGate, startUpdateChecks, tryUpdate, noteLaptopVersion } from "./update";
 
 type Mode = "home" | "host" | "phone";
 
@@ -15,4 +16,22 @@ export function initMode() {
   const { mode } = useMode.getState();
   if (mode === "host") startHost(true);
   else initPhone();
+
+  // Updates wait for a safe moment: the laptop never reloads mid-question or
+  // mid-reveal, and a phone never reloads while its player is typing an answer.
+  setUpdateGate(() => {
+    const m = useMode.getState().mode;
+    if (m === "host") {
+      const phase = useHost.getState().view?.phase;
+      return !phase || phase === "lobby" || phase === "imposter" || phase === "gameover";
+    }
+    const me = usePhone.getState().state?.me;
+    return !(me?.kind === "question" && !me.locked);
+  });
+  useHost.subscribe(() => tryUpdate());
+  usePhone.subscribe((s, prev) => {
+    if (s.state?.v !== prev.state?.v) noteLaptopVersion(s.state?.v);
+    tryUpdate();
+  });
+  startUpdateChecks();
 }

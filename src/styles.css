@@ -387,6 +387,7 @@ textarea { resize: none; }
 .cats { border: 1px solid var(--line); border-radius: 12px; margin: 12px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0 12px; }
 .cats legend { font-weight: 600; padding: 0 6px; }
 
+.offline.updating { background: var(--yellow); color: var(--yellow-ink); z-index: 60; }
 .offline {
   position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 40;
   background: var(--red); color: #fff; font-weight: 600; padding: 6px 14px; border-radius: 999px;

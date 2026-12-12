@@ -2,11 +2,22 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
+// A new version id for every build. The app compares it with version.json on
+// the live site to know when it is out of date.
+const APP_VERSION = `${new Date().toISOString().replace(/[-:T]/g, "").slice(0, 12)}-${(process.env.GITHUB_SHA ?? "local").slice(0, 7)}`;
+
 // GitHub Pages serves the site from /Gameshow/; set BASE=/ for other hosts.
 export default defineConfig({
   base: process.env.BASE ?? "/",
+  define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
   plugins: [
     react(),
+    {
+      name: "version-file",
+      generateBundle() {
+        this.emitFile({ type: "asset", fileName: "version.json", source: JSON.stringify({ version: APP_VERSION }) });
+      },
+    },
     VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["favicon.svg", "apple-touch-icon.png"],

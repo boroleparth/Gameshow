@@ -49,7 +49,7 @@ export function startHost(resume: boolean) {
   } else {
     room = new Room(makeCode(), bank, savedSettings());
   }
-  engine = new HostEngine(room, bank, (view, snap) => { useHost.setState({ view }); save(snap); });
+  engine = new HostEngine(room, bank, (view, snap) => { useHost.setState({ view }); save(snap); }, __APP_VERSION__);
   useHost.setState({ view: engine.view(), status: "starting", error: null });
   save(room.snapshot());
   if (relayEnabled) registerRelay(!!saved);
@@ -64,7 +64,7 @@ function hostKey(): string {
 }
 
 const newEngine = (room: Room) =>
-  new HostEngine(room, bank, (view, snap) => { useHost.setState({ view }); save(snap); });
+  new HostEngine(room, bank, (view, snap) => { useHost.setState({ view }); save(snap); }, __APP_VERSION__);
 
 /** Attach the room to the relay (Cloudflare). */
 function registerRelay(restoring: boolean) {
@@ -108,7 +108,7 @@ function register(restoring: boolean, attempt: number) {
     if (err.type === "unavailable-id") {
       if (!restoring && e.room.phase === "lobby" && e.room.players.length === 0) {
         // Code taken by another room somewhere: pick a fresh one.
-        engine = new HostEngine(new Room(makeCode(), bank, e.room.settings), bank, (view, snap) => { useHost.setState({ view }); save(snap); });
+        engine = new HostEngine(new Room(makeCode(), bank, e.room.settings), bank, (view, snap) => { useHost.setState({ view }); save(snap); }, __APP_VERSION__);
         useHost.setState({ view: engine.view() });
         return register(false, 0);
       }

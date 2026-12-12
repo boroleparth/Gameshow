@@ -44,6 +44,8 @@ Keeping the imposter a secret:
 - The TV shows who has answered, never what anyone wrote, and shows the real question only at Reveal.
 - The laptop's browser memory holds both questions and the imposter, so the host shouldn't open the developer tools mid-game.
 
+Updates: every device checks the live site's version every 2 minutes and whenever it wakes, and phones also compare against the laptop's version. A device that's behind clears its offline copy and reloads itself at a safe moment: the laptop only between rounds (lobby, Show imposter, game over), a phone only when its player isn't typing an answer. `npm run test:update` checks this end to end.
+
 Reloading: the laptop saves the room in the browser, so a reload brings the same room and code back, and phones reconnect by themselves. Each phone remembers its seat, so a reload or a locked phone returns to the same screen.
 
 Networks: phones connect straight to the laptop. Some networks block that link, especially a phone on the *same* home Wi-Fi as the laptop when the router blocks local device discovery, and some mobile data networks. A relay (TURN) server fixes this: add three repository secrets under **Settings → Secrets and variables → Actions**, then redeploy:

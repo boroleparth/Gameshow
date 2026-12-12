@@ -20,6 +20,7 @@ export class HostEngine {
     room: Room,
     private bank: Pair[],
     private onChange: (view: HostView, snapshot: RoomSnapshot) => void,
+    private appVersion?: string,
   ) {
     this.room = room;
   }
@@ -157,7 +158,7 @@ export class HostEngine {
     for (const b of this.links.values()) {
       if (!b.playerId) continue;
       const me = this.room.playerView(b.playerId);
-      if (me) b.link.send({ t: "state", state: { code: this.room.code, playerId: b.playerId, sound, me } });
+      if (me) b.link.send({ t: "state", state: { code: this.room.code, playerId: b.playerId, sound, me, v: this.appVersion } });
     }
     this.onChange(this.view(), this.room.snapshot());
   }
