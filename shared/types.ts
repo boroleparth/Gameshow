@@ -30,7 +30,11 @@ export const CATEGORIES: { id: string; label: string }[] = [
   { id: "words", label: "Words and names" },
   { id: "money", label: "Money" },
   { id: "colours", label: "Colours" },
+  { id: "og-crew", label: "OG Crew pack" }, // questions from the OG Crew's Imposter Challenge videos; off by default
 ];
+
+/** Categories dealt unless the host changes them: everything except special packs. */
+const SPECIAL_PACKS = ["og-crew"];
 
 export const JESTERS = 0;      // jesters are switched off (set to 3 to bring them back)
 export const MIN_PLAYERS = 4;
@@ -54,7 +58,7 @@ export const DEFAULT_SETTINGS: Settings = {
   answerLength: 50,
   spiceMin: 1,
   spiceMax: 3,
-  categories: CATEGORIES.map((c) => c.id),
+  categories: CATEGORIES.map((c) => c.id).filter((id) => !SPECIAL_PACKS.includes(id)),
   sound: true,
 };
 
