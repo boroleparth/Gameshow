@@ -3,10 +3,11 @@ import { create } from "zustand";
 import type { DataConnection } from "peerjs";
 import type { HostAction, HostView, QuestionBank, Settings } from "../../shared/types";
 import { peerIdFor } from "../../shared/types";
-import { Room, makeCode, type RoomSnapshot } from "../../shared/room";
+import { Room, makeCode, newId, type RoomSnapshot } from "../../shared/room";
 import { HostEngine } from "../../shared/engine";
 import bankJson from "../../shared/questions.json";
 import { newPeer, type Peer } from "./peer";
+import { RelayHost, relayEnabled } from "./relay";
 
 const bank = (bankJson as QuestionBank).pairs;
 const ROOM_KEY = "offscript.hostRoom";
@@ -23,6 +24,7 @@ export const useHost = create<HostStore>(() => ({ view: null, status: "starting"
 
 let engine: HostEngine | null = null;
 let peer: Peer | null = null;
+let relay: RelayHost | null = null;
 let linkSeq = 0;
 
 export const hasSavedRoom = () => !!localStorage.getItem(ROOM_KEY);
@@ -50,7 +52,42 @@ export function startHost(resume: boolean) {
   engine = new HostEngine(room, bank, (view, snap) => { useHost.setState({ view }); save(snap); });
   useHost.setState({ view: engine.view(), status: "starting", error: null });
   save(room.snapshot());
-  register(!!saved, 0);
+  if (relayEnabled) registerRelay(!!saved);
+  else register(!!saved, 0);
+}
+
+/** A secret that proves to the relay this is the same laptop after a reload. */
+function hostKey(): string {
+  let k = localStorage.getItem("offscript.hostKey");
+  if (!k) { k = newId(32); localStorage.setItem("offscript.hostKey", k); }
+  return k;
+}
+
+const newEngine = (room: Room) =>
+  new HostEngine(room, bank, (view, snap) => { useHost.setState({ view }); save(snap); });
+
+/** Attach the room to the relay (Cloudflare). */
+function registerRelay(restoring: boolean) {
+  const e = engine!;
+  relay?.stop();
+  relay = new RelayHost(e.room.code, hostKey(), {
+    open: (link) => engine === e && e.open(link),
+    message: (id, data) => engine === e && e.message(id, data),
+    closed: (id) => engine === e && e.closed(id),
+    status: (s) => useHost.setState({ status: s, error: s === "offline" ? "Can't reach the game relay. Check the laptop's internet." : null }),
+    taken: () => {
+      if (engine !== e) return;
+      if (!restoring && e.room.phase === "lobby" && e.room.players.length === 0) {
+        // Code in use by another laptop: pick a fresh one.
+        engine = newEngine(new Room(makeCode(), bank, e.room.settings));
+        useHost.setState({ view: engine.view() });
+        save(engine.room.snapshot());
+        return registerRelay(false);
+      }
+      useHost.setState({ status: "offline", error: "This room was taken over by another laptop." });
+    },
+    replaced: () => useHost.setState({ status: "offline", error: "This room is open in another tab or window. Close this one." }),
+  });
 }
 
 function register(restoring: boolean, attempt: number) {
@@ -111,10 +148,8 @@ export function hostAction(a: HostAction) {
 export function closeRoom() {
   engine?.shutdown("The host closed the room.");
   engine = null;
-  setTimeout(() => { peer?.destroy(); peer = null; }, 300);
+  setTimeout(() => { peer?.destroy(); peer = null; relay?.stop(); relay = null; }, 300);
   localStorage.removeItem(ROOM_KEY);
   useHost.setState({ view: null, status: "starting", error: null });
 }
 
-// Let phones know when the laptop tab goes away.
-window.addEventListener("pagehide", () => { /* keep the room: a reload restores it */ });

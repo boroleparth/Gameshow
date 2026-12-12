@@ -3,7 +3,9 @@
 // PeerServer. Checks every phone screen fits its viewport, then writes
 // screenshots to test-results/devices/.
 //
-//   npm run test:devices
+//   npm run test:devices   direct phone-to-laptop links (WebRTC via a local PeerServer)
+//   npm run test:relay     through the relay Worker, run locally with wrangler, with
+//                          WebRTC blocked in the browser so nothing can link directly
 //
 // Uses Chromium's device emulation (screen size, pixel density, touch, user
 // agent). It is not real Safari or real hardware.
@@ -18,6 +20,8 @@ const OUT = new URL("../test-results/devices/", import.meta.url).pathname;
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
+const RELAY = process.env.RELAY === "1";
+
 const PHONES = [
   ["iPhone SE landscape", "Riya"],
   ["iPhone 15 Pro Max landscape", "Arjun"],
@@ -30,8 +34,8 @@ const PHONES = [
 const ANSWERS = ["a mint", "flowers", "my grandmother's secret recipe book", "🍕", "a very very long answer that fills the box", "42", "nothing"];
 
 const procs = [];
-const start = (cmd, args, ready) => new Promise((res, rej) => {
-  const p = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, BASE: "/Gameshow/" } });
+const start = (cmd, args, ready, cwd) => new Promise((res, rej) => {
+  const p = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, BASE: "/Gameshow/" } });
   procs.push(p);
   const t = setTimeout(() => rej(new Error(`${cmd} ${args.join(" ")} did not start`)), 20000);
   const on = (d) => { if (String(d).includes(ready)) { clearTimeout(t); res(p); } };
@@ -44,12 +48,18 @@ const check = (ok, msg) => { console.log(`${ok ? "PASS" : "FAIL"}  ${msg}`); if 
 const errors = [];
 
 try {
-  await start("npx", ["peerjs", "--port", "9000", "--host", "127.0.0.1"], "Started PeerServer");
+  if (RELAY) await start("npx", ["wrangler", "dev", "--ip", "127.0.0.1", "--port", "8787"], "Ready on", new URL("../relay/", import.meta.url).pathname);
+  else await start("npx", ["peerjs", "--port", "9000", "--host", "127.0.0.1"], "Started PeerServer");
   await start("npx", ["vite", "preview", "--outDir", "dist-test", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], "4173");
   const URL = "http://127.0.0.1:4173/Gameshow/";
 
   // Let WebRTC use plain local addresses between the test browsers.
-  const browser = await chromium.launch({ args: ["--disable-features=WebRtcHideLocalIpsWithMdns"] });
+  const browser = await chromium.launch({
+    args: RELAY
+      ? ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] // no direct links possible: everything must go through the relay
+      : ["--disable-features=WebRtcHideLocalIpsWithMdns"],
+  });
+  console.log(RELAY ? "Mode: relay (direct links blocked)" : "Mode: direct links");
   const watch = (page, who) => {
     page.on("pageerror", (e) => errors.push(`${who}: ${e.message}`));
     page.on("console", (m) => m.type() === "error" && !/favicon|Failed to load resource/.test(m.text()) && errors.push(`${who}: ${m.text()}`));

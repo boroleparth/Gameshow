@@ -1,0 +1,16 @@
+name = "offscript-relay"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+# Only the game's own pages may connect. Add your own address here if you host it elsewhere.
+[vars]
+ALLOWED_ORIGINS = "https://boroleparth.github.io,http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "RoomRelay"
+
+# SQLite-backed Durable Objects are available on Cloudflare's free plan.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomRelay"]

@@ -1,9 +1,10 @@
-// A player's phone: connects straight to the host laptop for the room code.
+// A player's phone: connects to the host laptop for the room code, through
+// the relay when one is configured, otherwise directly (WebRTC via PeerJS).
 import { create } from "zustand";
-import type { DataConnection } from "peerjs";
 import type { Ack, PlayerState, Request, ToPhone } from "../../shared/types";
 import { peerIdFor } from "../../shared/types";
 import { newPeer, type Peer } from "./peer";
+import { dialRelay, relayEnabled, type PhoneLink } from "./relay";
 
 export interface Seat { code: string; playerId: string; token: string }
 const SEAT_KEY = "offscript.seat";
@@ -21,7 +22,7 @@ interface PhoneStore {
 export const usePhone = create<PhoneStore>(() => ({ state: null, connected: false, resuming: !!loadSeat(), message: null }));
 
 let peer: Peer | null = null;
-let conn: DataConnection | null = null;
+let conn: PhoneLink | null = null;
 let code: string | null = null;
 let seq = 0;
 const pending = new Map<number, (r: Ack<Record<string, unknown>>) => void>();
@@ -53,15 +54,24 @@ async function connectTo(roomCode: string, attempts = 2): Promise<void> {
     try { return await connectOnce(roomCode); }
     catch (e) {
       const kind = (e as Error).message;
-      if (kind === "no-room" || i >= attempts) throw e;
+      if (kind === "no-room" || kind === "full" || i >= attempts) throw e;
       if (kind === "broker") { peer?.destroy(); peer = null; }
     }
   }
 }
 
 async function connectOnce(roomCode: string): Promise<void> {
+  const link = relayEnabled ? await dialRelay(roomCode) : await dialDirect(roomCode);
+  conn = link;
+  usePhone.setState({ connected: true });
+  link.onData((d) => handle(d as ToPhone));
+  link.onClose(() => lost(link));
+}
+
+/** Direct WebRTC link to the laptop, used when no relay is configured. */
+async function dialDirect(roomCode: string): Promise<PhoneLink> {
   const p = await getPeer();
-  await new Promise<void>((resolve, reject) => {
+  return new Promise<PhoneLink>((resolve, reject) => {
     const c = p.connect(peerIdFor(roomCode), { reliable: true, serialization: "json" });
     let settled = false;
     const fail = (why: string) => { if (settled) return; settled = true; cleanup(); c.close(); reject(new Error(why)); };
@@ -79,12 +89,18 @@ async function connectOnce(roomCode: string): Promise<void> {
       if (settled) return;
       settled = true;
       cleanup();
-      conn = c;
-      usePhone.setState({ connected: true });
-      c.on("data", (d) => handle(d as ToPhone));
-      c.on("close", () => lost(c));
-      c.on("error", () => lost(c));
-      resolve();
+      let closeCb = () => {};
+      let closed = false;
+      const gone = () => { if (!closed) { closed = true; closeCb(); } };
+      c.on("close", gone);
+      c.on("error", gone);
+      resolve({
+        get open() { return c.open; },
+        send: (m) => { if (c.open) c.send(m); },
+        close: () => c.close(),
+        onData: (cb) => c.on("data", cb),
+        onClose: (cb) => { closeCb = cb; },
+      });
     });
   });
 }
@@ -96,7 +112,7 @@ function handle(m: ToPhone) {
   else if (m.t === "ended" || m.t === "kicked") leave(m.reason);
 }
 
-function lost(c: DataConnection) {
+function lost(c: PhoneLink) {
   if (conn !== c) return;
   conn = null;
   usePhone.setState({ connected: false });
@@ -117,6 +133,7 @@ function request(req: Request): Promise<Ack<Record<string, unknown>>> {
 function friendly(e: unknown): string {
   switch ((e as Error)?.message) {
     case "no-room": return "No room with that code. Check the code on the TV.";
+    case "full": return "Room is full (20 players).";
     case "broker": return "This phone can't reach the game's connection service. Check it's online (try Wi-Fi), then try again.";
     case "direct": return "Found the room, but couldn't link to the laptop on this network. Try switching between Wi-Fi and mobile data, then try again.";
     default: return "Couldn't reach the host. Check that you're online and the code is right.";

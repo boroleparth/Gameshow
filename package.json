@@ -12,9 +12,13 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:devices": "VITE_PEER_HOST=127.0.0.1 VITE_PEER_PORT=9000 VITE_PEER_SECURE=false BASE=/Gameshow/ vite build --outDir dist-test --emptyOutDir && node scripts/device-test.mjs",
-    "icons": "node scripts/make-icons.mjs"
+    "icons": "node scripts/make-icons.mjs",
+    "test:relay": "VITE_RELAY_URL=ws://127.0.0.1:8787 BASE=/Gameshow/ vite build --outDir dist-test --emptyOutDir && RELAY=1 node scripts/device-test.mjs",
+    "relay:dev": "cd relay && wrangler dev",
+    "relay:deploy": "cd relay && wrangler deploy"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261210.1",
     "@fontsource/fredoka": "^5.3.1",
     "@fontsource/inter": "^5.3.1",
     "@types/node": "^26.6.12",
@@ -32,6 +36,7 @@
     "vite": "^8.4.2",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2",
+    "wrangler": "^4.173.1",
     "zustand": "^5.1.0"
   },
   "engines": {
