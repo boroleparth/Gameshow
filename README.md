@@ -40,7 +40,15 @@ Keeping the imposter a secret:
 
 Reloading: the laptop saves the room in the browser, so a reload brings the same room and code back, and phones reconnect by themselves. Each phone remembers its seat, so a reload or a locked phone returns to the same screen.
 
-Networks: phones on the same Wi-Fi as the laptop connect most reliably. Some mobile data networks block direct connections; if a phone can't join, put it on the Wi-Fi.
+Networks: phones connect straight to the laptop. Some networks block that link, especially a phone on the *same* home Wi-Fi as the laptop when the router blocks local device discovery, and some mobile data networks. A relay (TURN) server fixes this: add three repository secrets under **Settings → Secrets and variables → Actions**, then redeploy:
+
+| Secret | Example |
+| --- | --- |
+| `TURN_URLS` | `turn:global.relay.metered.ca:80,turn:global.relay.metered.ca:443,turns:global.relay.metered.ca:443?transport=tcp` |
+| `TURN_USERNAME` | from your relay provider |
+| `TURN_CREDENTIAL` | from your relay provider |
+
+These values end up in the public app, so use relay credentials meant for browsers.
 
 ## Develop
 

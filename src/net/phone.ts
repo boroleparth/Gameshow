@@ -118,7 +118,7 @@ function friendly(e: unknown): string {
   switch ((e as Error)?.message) {
     case "no-room": return "No room with that code. Check the code on the TV.";
     case "broker": return "This phone can't reach the game's connection service. Check it's online (try Wi-Fi), then try again.";
-    case "direct": return "Found the room, but this network blocked the link to the laptop. Join the same Wi-Fi as the laptop and try again.";
+    case "direct": return "Found the room, but couldn't link to the laptop on this network. Try switching between Wi-Fi and mobile data, then try again.";
     default: return "Couldn't reach the host. Check that you're online and the code is right.";
   }
 }
