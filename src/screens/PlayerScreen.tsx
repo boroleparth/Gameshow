@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { Ack, PlayerView } from "../../shared/types";
-import { socket, call } from "../socket";
+import type { PlayerView } from "../../shared/types";
+import { lock as sendLock } from "../net/phone";
 import { loadAnswer, saveAnswer } from "../session";
 import { FitText } from "../components/FitText";
 import { useWakeLock } from "../device";
@@ -19,7 +19,7 @@ export function PlayerScreen({ me, code, sound }: { me: PlayerView; code: string
     case "waiting":
       return <Waiting name={me.name} title="Next round starts soon" text="You'll be dealt in when the host starts the next round." />;
     case "gameover":
-      return <Waiting name={me.name} title="Thanks for playing" text="The host can start a new game from their phone." />;
+      return <Waiting name={me.name} title="Thanks for playing" text="The host can start a new game from the TV." />;
     case "question":
       return locked
         ? <AnswerFull name={me.name} answer={loadAnswer(code, roundId)} />
@@ -87,7 +87,7 @@ function Question({ me, code }: { me: Extract<PlayerView, { kind: "question" }>;
     if (!answer || busy) return;
     saveAnswer(code, me.roundId, answer);
     setBusy(true);
-    const r = await call<Ack>((cb) => socket.emit("player:lock", { roundId: me.roundId }, cb));
+    const r = await sendLock(me.roundId);
     setBusy(false);
     if (!r.ok) setError(r.error);
   };

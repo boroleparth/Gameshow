@@ -1,9 +1,0 @@
-# One web service: the Node server runs the game and serves the built app over HTTPS.
-services:
-  - type: web
-    name: off-script
-    runtime: node
-    plan: free
-    buildCommand: npm ci --include=dev && npm run build
-    startCommand: npm start
-    healthCheckPath: /healthz

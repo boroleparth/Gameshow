@@ -38,7 +38,6 @@ export const MAX_NAME = 16;
 export const MAX_QUESTION = 90;
 
 export interface Settings {
-  hostPlaying: boolean;
   imposters: 1 | 2;
   rounds: number | null; // null = unlimited
   answerLength: 30 | 50 | 80;
@@ -49,7 +48,6 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  hostPlaying: true,
   imposters: 1,
   rounds: null,
   answerLength: 50,
@@ -73,7 +71,6 @@ export type PlayerView =
 export interface HostPlayer {
   id: string;
   name: string;
-  isHost: boolean;
   claimed: boolean;   // a device has taken this seat
   connected: boolean;
   inRound: boolean;
@@ -103,27 +100,32 @@ export interface HostView {
   bankSize: number;
 }
 
-export interface ClientState {
+/** What a player phone holds. */
+export interface PlayerState {
   code: string;
-  playerId: string | null;
+  playerId: string;
   sound: boolean;
-  host: HostView | null; // only on the host device
-  me: PlayerView | null; // null for a host who is not playing
+  me: PlayerView;
 }
 
 export type Ack<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
-// ------------------------------------------------------------ socket events
-export interface ClientToServer {
-  "room:create": (p: { hostName: string; settings?: Partial<Settings> }, cb: (r: Ack<{ code: string; hostToken: string }>) => void) => void;
-  "host:resume": (p: { code: string; hostToken: string }, cb: (r: Ack) => void) => void;
-  "room:peek": (p: { code: string }, cb: (r: Ack<{ openNames: string[] }>) => void) => void;
-  "player:join": (p: { code: string; name: string }, cb: (r: Ack<{ playerId: string; token: string }>) => void) => void;
-  "player:resume": (p: { code: string; playerId: string; token: string }, cb: (r: Ack) => void) => void;
-  "player:lock": (p: { roundId: string }, cb: (r: Ack) => void) => void;
-  "player:leave": () => void;
-  "host:action": (a: HostAction, cb: (r: Ack) => void) => void;
-}
+// ------------------------------------------------------------ phone <-> laptop messages
+// Phones connect straight to the host laptop (WebRTC data channel via PeerJS).
+export type Request =
+  | { type: "peek" }
+  | { type: "join"; name: string }
+  | { type: "resume"; playerId: string; token: string }
+  | { type: "lock"; roundId: string }
+  | { type: "leave" };
+
+export type ToHost = { t: "req"; id: number; req: Request };
+
+export type ToPhone =
+  | { t: "res"; id: number; res: Ack<Record<string, unknown>> }
+  | { t: "state"; state: PlayerState }
+  | { t: "ended"; reason: string }
+  | { t: "kicked"; reason: string };
 
 export type HostAction =
   | { type: "addName"; name: string }
@@ -138,11 +140,7 @@ export type HostAction =
   | { type: "skip" }
   | { type: "next" }
   | { type: "end" }
-  | { type: "newGame" }
-  | { type: "closeRoom" };
+  | { type: "newGame" };
 
-export interface ServerToClient {
-  state: (s: ClientState) => void;
-  ended: (p: { reason: string }) => void;
-  kicked: (p: { reason: string }) => void;
-}
+/** Peer id the host laptop registers for a room code. */
+export const peerIdFor = (code: string) => `offscript-v1-${code.toUpperCase()}`;

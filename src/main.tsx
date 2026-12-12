@@ -6,10 +6,11 @@ import "@fontsource/fredoka/600.css";
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/600.css";
 import "./styles.css";
-import "./store";
+import { initMode } from "./mode";
 import { App } from "./App";
 
 registerSW({ immediate: true });
+initMode();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

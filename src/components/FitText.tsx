@@ -16,16 +16,19 @@ export function FitText({ text, maxLines = 3, max = 400, min = 18, className = "
     const fit = () => {
       const W = b.clientWidth, H = b.clientHeight;
       if (!W || !H) return;
-      let lo = min, hi = max;
+      // Words never break mid-word unless a single word can't fit even at the minimum size.
+      t.style.overflowWrap = "normal";
       const fits = (size: number) => {
         t.style.fontSize = `${size}px`;
         const lineH = size * 1.08;
-        return t.scrollWidth <= W && t.offsetHeight <= H && t.offsetHeight <= lineH * maxLines + 1;
+        return t.scrollWidth <= W && t.offsetWidth <= W && t.offsetHeight <= H && t.offsetHeight <= lineH * maxLines + 1;
       };
+      let lo = min, hi = max;
       while (hi - lo > 1) {
         const mid = Math.floor((lo + hi) / 2);
         if (fits(mid)) lo = mid; else hi = mid;
       }
+      if (!fits(lo)) t.style.overflowWrap = "anywhere";
       t.style.fontSize = `${lo}px`;
     };
     fit();

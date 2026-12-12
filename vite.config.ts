@@ -2,7 +2,9 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
+// GitHub Pages serves the site from /Gameshow/; set BASE=/ for other hosts.
 export default defineConfig({
+  base: process.env.BASE ?? "/",
   plugins: [
     react(),
     VitePWA({
@@ -14,8 +16,8 @@ export default defineConfig({
         description: "Everyone gets a weird question. Someone got a different one.",
         display: "standalone",
         orientation: "landscape",
-        start_url: "/",
-        scope: "/",
+        start_url: "./",
+        scope: "./",
         background_color: "#2a1530",
         theme_color: "#2a1530",
         icons: [
@@ -25,14 +27,10 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // App shell, fonts and the question bank (bundled in JS) are cached for offline start.
+        // App shell, fonts and the question bank (bundled in JS) are cached for a fast, offline start.
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
-        navigateFallbackDenylist: [/^\/socket\.io/, /^\/healthz/],
       },
     }),
   ],
-  server: {
-    host: true,
-    proxy: { "/socket.io": { target: "http://localhost:3001", ws: true } },
-  },
+  server: { host: true },
 });

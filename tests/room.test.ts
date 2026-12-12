@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { Room, GameError } from "../server/room";
+import { Room, GameError } from "../shared/room";
 import { validateBank } from "../scripts/validate-questions";
 import type { QuestionBank } from "../shared/types";
 
 const bank: QuestionBank = JSON.parse(readFileSync(new URL("../shared/questions.json", import.meta.url), "utf8"));
 
-function roomWith(n: number, hostPlaying = true) {
-  const room = new Room("TEST", "Host", bank.pairs, { hostPlaying });
+function roomWith(n: number) {
+  const room = new Room("TEST", bank.pairs);
   const players = Array.from({ length: n }, (_, i) => room.join(`P${i + 1}`));
   return { room, players };
 }
+const finishRound = (room: Room) => { room.reveal(true); room.showImposter(); };
 
 describe("question bank", () => {
   it("has 93 valid pairs", () => {
@@ -32,82 +33,76 @@ describe("question bank", () => {
 });
 
 describe("lobby", () => {
-  it("needs 4 players to start", () => {
-    const { room } = roomWith(2); // host + 2
+  it("needs 4 players with a phone to start", () => {
+    const { room } = roomWith(3);
+    room.addName("NoPhone");
     expect(() => room.start()).toThrow(/at least 4/);
-    room.join("P3");
+    room.join("P4");
     expect(() => room.start()).not.toThrow();
   });
 
-  it("names are unique, case-insensitive, max 16 characters with emoji", () => {
+  it("names are unique, case-insensitive, max 16 characters, emoji allowed", () => {
     const { room } = roomWith(1);
     expect(() => room.join("p1")).toThrow(/already/);
-    expect(() => room.join("host")).toThrow(/already/);
     expect(() => room.join("x".repeat(17))).toThrow(/16/);
-    expect(room.join("🦊🦊🦊🦊🦊🦊🦊🦊🦊🦊🦊🦊🦊🦊🦊🦊").name).toHaveLength(32); // 16 emoji = 16 characters
+    expect(room.join("🦊".repeat(16)).name).toBe("🦊".repeat(16));
   });
 
-  it("joining claims a name the host added", () => {
-    const { room } = roomWith(0);
+  it("joining claims a name the host added; kick frees it again", () => {
+    const room = new Room("TEST", bank.pairs);
     const added = room.addName("Riya");
     expect(room.openNames()).toEqual(["Riya"]);
-    expect(room.dealable()).toHaveLength(1); // only the host has a phone
     const p = room.join("riya");
     expect(p.id).toBe(added.id);
-    expect(room.openNames()).toEqual([]);
     expect(() => room.join("Riya")).toThrow(/another phone/);
     room.kick(p.id);
     expect(room.join("Riya").id).toBe(added.id);
   });
 
   it("refuses the 21st player", () => {
-    const { room } = roomWith(19); // host + 19 = 20
+    const { room } = roomWith(20);
     expect(() => room.join("Late")).toThrow(/Room is full \(20 players\)/);
-    room.updateSettings({ hostPlaying: false });
-    expect(() => room.join("Late")).not.toThrow();
+    expect(() => room.addName("Late")).toThrow(/Room is full/);
   });
 });
 
 describe("dealing", () => {
   it("gives the imposter the decoy and everyone else the main question", () => {
-    const { room } = roomWith(8);
+    const { room, players } = roomWith(9);
     room.start();
-    const views = room.players.map((p) => room.playerView(p.id)!);
+    const views = players.map((p) => room.playerView(p.id)!);
     const qs = views.map((v) => (v.kind === "question" ? v.question : ""));
     const counts = new Map<string, number>();
     qs.forEach((q) => counts.set(q, (counts.get(q) ?? 0) + 1));
-    expect(counts.size).toBe(2);
-    expect([...counts.values()].sort()).toEqual([1, 8]);
-    // Nothing in a question view hints at the role.
+    expect([...counts.values()].sort((a, b) => a - b)).toEqual([1, 8]);
     for (const v of views) expect(Object.keys(v).sort()).toEqual(["answerLength", "kind", "locked", "name", "question", "roundId"]);
   });
 
-  it("host view never shows the imposter or questions before the right phase", () => {
+  it("the TV never shows a question during answering, or the imposter before Show imposter", () => {
     const { room, players } = roomWith(5);
     room.start();
     const json = JSON.stringify(room.hostView(93));
     expect(json).not.toContain(room.round!.main);
     expect(json).not.toContain(room.round!.decoy);
-    for (const p of [room.hostPlayer, ...players]) room.lock(p.id, room.round!.id);
+    for (const p of players) room.lock(p.id, room.round!.id);
     room.reveal(false);
     const rv = room.hostView(93);
     expect(rv.main).toBe(room.round!.main);
     expect(JSON.stringify(rv)).not.toContain(room.round!.decoy);
+    expect(rv.imposterNames).toBeUndefined();
     room.showImposter();
     expect(room.hostView(93).imposterNames).toHaveLength(1);
   });
 
   it("uses 2 imposters only from 10 players", () => {
-    const small = roomWith(8).room; // 9 players
+    const small = roomWith(9).room;
     small.updateSettings({ imposters: 2 });
     small.start();
-    expect(small.round!.imposters.size).toBe(1);
-    const big = roomWith(9).room; // 10 players
+    expect(small.round!.imposters).toHaveLength(1);
+    const big = roomWith(10).room;
     big.updateSettings({ imposters: 2 });
     big.start();
-    expect(big.round!.imposters.size).toBe(2);
-    const decoys = big.players.map((p) => big.playerView(p.id)).filter((v) => v?.kind === "question" && v.question === big.round!.decoy);
-    expect(decoys).toHaveLength(2);
+    expect(big.round!.imposters).toHaveLength(2);
   });
 
   it("reveal waits for everyone unless forced", () => {
@@ -116,7 +111,6 @@ describe("dealing", () => {
     room.lock(players[0].id, room.round!.id);
     expect(() => room.reveal(false)).toThrow(/Not everyone/);
     room.reveal(true);
-    expect(room.phase).toBe("reveal");
     const v = room.playerView(players[1].id)!;
     expect(v.kind === "reveal" && v.main).toBe(room.round!.main);
   });
@@ -130,11 +124,22 @@ describe("dealing", () => {
       const key = [room.round!.main, room.round!.decoy].sort().join("|");
       expect(seen.has(key)).toBe(false);
       seen.add(key);
-      room.reveal(true); room.showImposter();
+      finishRound(room);
       expect(room.notice).toBeUndefined();
     }
     room.next();
     expect(room.notice).toMatch(/reshuffled/);
+  });
+
+  it("swaps main and decoy between uses", () => {
+    const mains = new Set<string>();
+    for (let i = 0; i < 40; i++) {
+      const { room } = roomWith(4);
+      room.updateSettings({ categories: ["colours"], spiceMin: 3, spiceMax: 3 });
+      room.start();
+      mains.add(room.round!.main);
+    }
+    expect(mains.size).toBe(2);
   });
 
   it("late joiners wait for the next round", () => {
@@ -142,30 +147,27 @@ describe("dealing", () => {
     room.start();
     const late = room.join("Late");
     expect(room.playerView(late.id)!.kind).toBe("waiting");
-    room.reveal(true); room.showImposter(); room.next();
+    finishRound(room);
+    room.next();
     expect(room.playerView(late.id)!.kind).toBe("question");
   });
 
   it("flags when the imposter leaves, and skip deals a new pair", () => {
     const { room } = roomWith(5);
     room.start();
-    const imp = [...room.round!.imposters][0];
-    const host = room.hostPlayer.id;
-    if (imp === host) return; // host can't be removed; covered by other runs
-    room.remove(imp);
+    room.remove(room.round!.imposters[0]);
     expect(room.notice).toMatch(/Skip round/);
     const before = room.round!.id;
     room.skip();
     expect(room.round!.id).not.toBe(before);
-    expect(room.round!.imposters.size).toBe(1);
+    expect(room.round!.imposters).toHaveLength(1);
     expect(room.roundNumber).toBe(1);
   });
 
   it("stops after the round limit", () => {
     const { room } = roomWith(4);
     room.updateSettings({ rounds: 3 });
-    for (let i = 0; i < 3; i++) { i ? room.next() : room.start(); room.reveal(true); room.showImposter(); }
-    expect(room.lastRoundDone()).toBe(true);
+    for (let i = 0; i < 3; i++) { i ? room.next() : room.start(); finishRound(room); }
     room.next();
     expect(room.phase).toBe("gameover");
     expect(room.history).toHaveLength(3);
@@ -173,18 +175,21 @@ describe("dealing", () => {
     expect(room.phase).toBe("lobby");
   });
 
-  it("host who is not playing gets no question", () => {
-    const { room } = roomWith(4, false);
+  it("survives a laptop reload (snapshot and restore)", () => {
+    const { room, players } = roomWith(5);
     room.start();
-    expect(room.playerView(room.hostPlayer.id)).toBeNull();
-    expect(room.round!.participants.has(room.hostPlayer.id)).toBe(false);
+    room.lock(players[0].id, room.round!.id);
+    const back = Room.restore(JSON.parse(JSON.stringify(room.snapshot())), bank.pairs);
+    expect(back.phase).toBe("question");
+    expect(back.playerView(players[2].id)).toEqual(room.playerView(players[2].id));
+    expect(back.round!.locked).toEqual([players[0].id]);
   });
 
   it("rejects bad actions", () => {
-    const { room } = roomWith(4);
+    const { room, players } = roomWith(4);
     expect(() => room.reveal(true)).toThrow(GameError);
     expect(() => room.showImposter()).toThrow(GameError);
-    expect(() => room.lock(room.hostPlayer.id, "nope")).toThrow(/over/);
+    expect(() => room.lock(players[0].id, "nope")).toThrow(/over/);
     expect(() => room.updateSettings({ categories: [] })).toThrow(/at least one/);
   });
 });

@@ -1,17 +1,16 @@
-import { randomBytes, randomInt } from "node:crypto";
+// Game rules and round flow. Runs on the host laptop, in the browser.
 import {
   DEFAULT_SETTINGS, MAX_NAME, MAX_PLAYERS, MIN_PLAYERS,
   type HostView, type Pair, type Phase, type PlayerView, type RoundSummary, type Settings,
-} from "../shared/types.js";
+} from "./types";
 
 export class GameError extends Error {}
 
 export interface Player {
   id: string;
   name: string;
-  isHost: boolean;
-  token: string | null;    // set once a device claims the seat
-  socketId: string | null; // live connection, if any
+  token: string | null; // set once a phone claims the seat
+  connected: boolean;
 }
 
 interface Round {
@@ -19,23 +18,35 @@ interface Round {
   n: number;
   main: string;
   decoy: string;
-  imposters: Set<string>;
-  participants: Set<string>;
-  locked: Set<string>;
+  imposters: string[];
+  participants: string[];
+  locked: string[];
 }
 
 const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I or O
 
-export const newId = (bytes = 9) => randomBytes(bytes).toString("base64url");
-export const nameLength = (s: string) => [...new Intl.Segmenter().segment(s)].length;
-
-export function makeCode(taken: (c: string) => boolean): string {
-  for (;;) {
-    let c = "";
-    for (let i = 0; i < 4; i++) c += CODE_LETTERS[randomInt(CODE_LETTERS.length)];
-    if (!taken(c)) return c;
-  }
+/** Unbiased random integer in [0, n) from the platform's secure generator. */
+export function randomInt(n: number): number {
+  const max = Math.floor(0x100000000 / n) * n;
+  const buf = new Uint32Array(1);
+  do globalThis.crypto.getRandomValues(buf); while (buf[0] >= max);
+  return buf[0] % n;
 }
+
+export function newId(len = 16): string {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  let s = "";
+  for (let i = 0; i < len; i++) s += chars[randomInt(chars.length)];
+  return s;
+}
+
+export function makeCode(): string {
+  let c = "";
+  for (let i = 0; i < 4; i++) c += CODE_LETTERS[randomInt(CODE_LETTERS.length)];
+  return c;
+}
+
+export const nameLength = (s: string) => [...new Intl.Segmenter().segment(s)].length;
 
 function shuffle<T>(a: T[]): T[] {
   for (let i = a.length - 1; i > 0; i--) {
@@ -53,13 +64,21 @@ export function cleanName(raw: unknown): string {
   return name;
 }
 
+/** Everything needed to restore a room after the laptop reloads. */
+export interface RoomSnapshot {
+  code: string;
+  settings: Settings;
+  players: Player[];
+  phase: Phase;
+  round: Round | null;
+  roundNumber: number;
+  history: RoundSummary[];
+  notice?: string;
+  used: string[];
+}
+
 export class Room {
   readonly code: string;
-  readonly hostToken = newId(18);
-  hostSocketId: string | null = null;
-  hostDisconnectedAt: number | null = null;
-  lastActive = Date.now();
-
   settings: Settings = structuredClone(DEFAULT_SETTINGS);
   players: Player[] = [];
   phase: Phase = "lobby";
@@ -67,24 +86,40 @@ export class Room {
   roundNumber = 0;
   history: RoundSummary[] = [];
   notice: string | undefined;
-
   private used = new Set<string>();
 
-  constructor(code: string, hostName: string, private bank: Pair[], settings?: Partial<Settings>) {
+  constructor(code: string, private bank: Pair[], settings?: Partial<Settings>) {
     this.code = code;
-    this.players.push({ id: newId(), name: cleanName(hostName || "Host"), isHost: true, token: this.hostToken, socketId: null });
-    if (settings) this.updateSettings(settings);
+    if (settings) {
+      try { this.updateSettings(settings); } catch { /* ignore stale saved settings */ }
+    }
   }
 
-  touch() { this.lastActive = Date.now(); }
+  snapshot(): RoomSnapshot {
+    return {
+      code: this.code, settings: this.settings, players: this.players, phase: this.phase,
+      round: this.round, roundNumber: this.roundNumber, history: this.history, notice: this.notice,
+      used: [...this.used],
+    };
+  }
 
-  get hostPlayer(): Player { return this.players.find((p) => p.isHost)!; }
+  static restore(s: RoomSnapshot, bank: Pair[]): Room {
+    const r = new Room(s.code, bank);
+    r.settings = { ...DEFAULT_SETTINGS, ...s.settings };
+    r.players = s.players.map((p) => ({ ...p, connected: false }));
+    r.phase = s.phase;
+    r.round = s.round;
+    r.roundNumber = s.roundNumber;
+    r.history = s.history;
+    r.notice = s.notice;
+    r.used = new Set(s.used);
+    return r;
+  }
+
   player(id: string) { return this.players.find((p) => p.id === id); }
 
-  /** Players who would be dealt into the next round. */
-  dealable(): Player[] {
-    return this.players.filter((p) => (p.isHost ? this.settings.hostPlaying : p.token !== null));
-  }
+  /** Players who would be dealt into the next round: everyone with a phone. */
+  dealable(): Player[] { return this.players.filter((p) => p.token !== null); }
 
   private assertUnique(name: string, exceptId?: string) {
     const lower = name.toLocaleLowerCase();
@@ -92,13 +127,8 @@ export class Room {
       throw new GameError(`"${name}" is already taken in this room.`);
   }
 
-  /** Seats taken: every named player, plus the host if playing. */
-  seatsUsed() {
-    return this.players.filter((p) => !p.isHost).length + (this.settings.hostPlaying ? 1 : 0);
-  }
-
   private assertRoom() {
-    if (this.seatsUsed() >= MAX_PLAYERS) throw new GameError(`Room is full (${MAX_PLAYERS} players).`);
+    if (this.players.length >= MAX_PLAYERS) throw new GameError(`Room is full (${MAX_PLAYERS} players).`);
   }
 
   // ---------------------------------------------------------------- players
@@ -106,30 +136,28 @@ export class Room {
     const name = cleanName(raw);
     this.assertUnique(name);
     this.assertRoom();
-    const p: Player = { id: newId(), name, isHost: false, token: null, socketId: null };
+    const p: Player = { id: newId(), name, token: null, connected: false };
     this.players.push(p);
     return p;
   }
 
-  /** A device joins: claims an open name the host added, or takes a new seat. */
+  /** A phone joins: claims an open name the host added, or takes a new seat. */
   join(raw: string): Player {
     const name = cleanName(raw);
     const lower = name.toLocaleLowerCase();
     const existing = this.players.find((p) => p.name.toLocaleLowerCase() === lower);
     if (existing) {
-      if (existing.isHost || existing.token) throw new GameError(`"${existing.name}" is already on another phone. Pick another name, or ask the host to kick that device.`);
-      existing.token = newId(18);
+      if (existing.token) throw new GameError(`"${existing.name}" is already on another phone. Pick another name, or ask the host to kick that device.`);
+      existing.token = newId(24);
       return existing;
     }
     this.assertRoom();
-    const p: Player = { id: newId(), name, isHost: false, token: newId(18), socketId: null };
+    const p: Player = { id: newId(), name, token: newId(24), connected: false };
     this.players.push(p);
     return p;
   }
 
-  openNames(): string[] {
-    return this.players.filter((p) => !p.isHost && !p.token).map((p) => p.name);
-  }
+  openNames(): string[] { return this.players.filter((p) => !p.token).map((p) => p.name); }
 
   rename(id: string, raw: string) {
     const p = this.player(id);
@@ -142,39 +170,35 @@ export class Room {
   remove(id: string): Player {
     const p = this.player(id);
     if (!p) throw new GameError("That player has left.");
-    if (p.isHost) throw new GameError("The host can't be removed. Turn off \"Host is playing\" instead.");
     this.players = this.players.filter((x) => x !== p);
     this.dropFromRound(id);
     return p;
   }
 
-  /** Frees the seat from its device so another phone can claim the name. */
+  /** Frees the seat from its phone so another phone can claim the name. */
   kick(id: string): Player {
     const p = this.player(id);
     if (!p) throw new GameError("That player has left.");
-    if (p.isHost) throw new GameError("The host device can't be kicked.");
     p.token = null;
-    p.socketId = null;
+    p.connected = false;
     this.dropFromRound(id);
     return p;
   }
 
   private dropFromRound(id: string) {
     const r = this.round;
-    if (!r || !r.participants.has(id)) return;
-    r.participants.delete(id);
-    r.locked.delete(id);
-    if (r.imposters.delete(id) && r.imposters.size === 0 && this.phase === "question")
-      this.notice = "The imposter left the room. Tap Skip round to deal a new pair.";
+    if (!r || !r.participants.includes(id)) return;
+    r.participants = r.participants.filter((x) => x !== id);
+    r.locked = r.locked.filter((x) => x !== id);
+    if (r.imposters.includes(id)) {
+      r.imposters = r.imposters.filter((x) => x !== id);
+      if (r.imposters.length === 0 && this.phase === "question")
+        this.notice = "The imposter left the room. Press Skip round to deal a new pair.";
+    }
   }
 
   updateSettings(s: Partial<Settings>) {
     const n = { ...this.settings };
-    if (typeof s.hostPlaying === "boolean") {
-      if (s.hostPlaying && !this.settings.hostPlaying && this.seatsUsed() >= MAX_PLAYERS)
-        throw new GameError(`Room is full (${MAX_PLAYERS} players), so the host can't join in.`);
-      n.hostPlaying = s.hostPlaying;
-    }
     if (s.imposters === 1 || s.imposters === 2) n.imposters = s.imposters;
     if (s.rounds === null || (Number.isInteger(s.rounds) && s.rounds! >= 3 && s.rounds! <= 20)) n.rounds = s.rounds ?? null;
     if (s.answerLength === 30 || s.answerLength === 50 || s.answerLength === 80) n.answerLength = s.answerLength;
@@ -188,8 +212,6 @@ export class Room {
       n.categories = cats;
     }
     if (typeof s.sound === "boolean") n.sound = s.sound;
-    if (this.phase !== "lobby" && n.hostPlaying !== this.settings.hostPlaying && this.round?.participants.has(this.hostPlayer.id))
-      throw new GameError("Change \"Host is playing\" between rounds.");
     this.settings = n;
   }
 
@@ -223,14 +245,14 @@ export class Room {
     if (players.length < MIN_PLAYERS) throw new GameError(`Need at least ${MIN_PLAYERS} players.`);
     const { main, decoy } = this.draw();
     const count = this.settings.imposters === 2 && players.length >= 10 ? 2 : 1;
-    const imposters = new Set(shuffle(players.map((p) => p.id)).slice(0, count));
-    this.round = { id: newId(6), n, main, decoy, imposters, participants: new Set(players.map((p) => p.id)), locked: new Set() };
+    const ids = players.map((p) => p.id);
+    this.round = { id: newId(8), n, main, decoy, imposters: shuffle([...ids]).slice(0, count), participants: ids, locked: [] };
     this.phase = "question";
   }
 
   start() {
     this.assertPhase("lobby", "imposter");
-    if (this.settings.rounds && this.roundNumber >= this.settings.rounds) throw new GameError("That was the last round.");
+    if (this.lastRoundDone()) throw new GameError("That was the last round.");
     this.notice = undefined;
     this.deal(this.roundNumber + 1);
     this.roundNumber++;
@@ -246,13 +268,13 @@ export class Room {
   lock(playerId: string, roundId: string) {
     const r = this.round;
     if (this.phase !== "question" || !r || r.id !== roundId) throw new GameError("This round is over.");
-    if (!r.participants.has(playerId)) throw new GameError("You're not in this round.");
-    r.locked.add(playerId);
+    if (!r.participants.includes(playerId)) throw new GameError("You're not in this round.");
+    if (!r.locked.includes(playerId)) r.locked.push(playerId);
   }
 
   allLocked() {
     const r = this.round;
-    return !!r && [...r.participants].every((id) => r.locked.has(id));
+    return !!r && r.participants.every((id) => r.locked.includes(id));
   }
 
   reveal(force: boolean) {
@@ -269,9 +291,7 @@ export class Room {
     this.phase = "imposter";
   }
 
-  lastRoundDone() {
-    return !!this.settings.rounds && this.roundNumber >= this.settings.rounds;
-  }
+  lastRoundDone() { return !!this.settings.rounds && this.roundNumber >= this.settings.rounds; }
 
   next() {
     if (this.lastRoundDone()) return this.end();
@@ -296,9 +316,7 @@ export class Room {
   }
 
   private imposterNames(): string[] {
-    const r = this.round;
-    if (!r) return [];
-    return [...r.imposters].map((id) => this.player(id)?.name ?? "Someone who left");
+    return (this.round?.imposters ?? []).map((id) => this.player(id)?.name ?? "Someone who left");
   }
 
   // ---------------------------------------------------------------- views
@@ -306,14 +324,13 @@ export class Room {
   playerView(id: string): PlayerView | null {
     const p = this.player(id);
     if (!p) return null;
-    if (p.isHost && !this.settings.hostPlaying && !this.round?.participants.has(id)) return null;
     const name = p.name;
     if (this.phase === "lobby") return { kind: "lobby", name };
     if (this.phase === "gameover") return { kind: "gameover", name };
     const r = this.round;
-    if (!r || !r.participants.has(id)) return { kind: "waiting", name };
-    const isImposter = r.imposters.has(id);
-    const locked = r.locked.has(id);
+    if (!r || !r.participants.includes(id)) return { kind: "waiting", name };
+    const isImposter = r.imposters.includes(id);
+    const locked = r.locked.includes(id);
     switch (this.phase) {
       case "question":
         return { kind: "question", name, roundId: r.id, question: isImposter ? r.decoy : r.main, locked, answerLength: this.settings.answerLength };
@@ -324,6 +341,7 @@ export class Room {
     }
   }
 
+  /** What the TV shows. No answers, and no imposter or decoy before Show imposter. */
   hostView(bankSize: number): HostView {
     const r = this.round;
     const v: HostView = {
@@ -335,11 +353,10 @@ export class Room {
       players: this.players.map((p) => ({
         id: p.id,
         name: p.name,
-        isHost: p.isHost,
         claimed: p.token !== null,
-        connected: p.isHost ? this.hostSocketId !== null : p.socketId !== null,
-        inRound: !!r?.participants.has(p.id),
-        locked: !!r?.locked.has(p.id),
+        connected: p.connected,
+        inRound: !!r?.participants.includes(p.id),
+        locked: !!r?.locked.includes(p.id),
       })),
       history: this.history,
       notice: this.notice,
