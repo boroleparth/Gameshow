@@ -1,6 +1,6 @@
 // Game rules and round flow. Runs on the host laptop, in the browser.
 import {
-  DEFAULT_SETTINGS, MAX_NAME, MAX_PLAYERS, MIN_PLAYERS,
+  DEFAULT_SETTINGS, JESTERS, MAX_NAME, MAX_PLAYERS, MIN_PLAYERS,
   type HostView, type MyResult, type Pair, type Phase, type PlayerView, type RoundSummary, type Settings, type VoteLine, type Voting,
 } from "./types";
 
@@ -21,6 +21,7 @@ interface Round {
   main: string;
   decoy: string;
   imposters: string[];
+  jesters: string[];
   participants: string[];
   locked: string[];
   votes: Record<string, string>; // voter id -> target id
@@ -114,7 +115,7 @@ export class Room {
     r.settings = { ...DEFAULT_SETTINGS, ...s.settings };
     r.players = s.players.map((p) => ({ ...p, score: p.score ?? 0, delta: p.delta ?? 0, connected: false }));
     r.phase = s.phase;
-    r.round = s.round ? { ...s.round, votes: s.round.votes ?? {} } : null;
+    r.round = s.round ? { ...s.round, votes: s.round.votes ?? {}, jesters: s.round.jesters ?? [] } : null;
     r.roundNumber = s.roundNumber;
     r.history = s.history;
     r.notice = s.notice;
@@ -199,6 +200,7 @@ export class Room {
     if (!r || !r.participants.includes(id)) return;
     r.participants = r.participants.filter((x) => x !== id);
     r.locked = r.locked.filter((x) => x !== id);
+    r.jesters = r.jesters.filter((x) => x !== id);
     delete r.votes[id];
     for (const [voter, target] of Object.entries(r.votes)) if (target === id) delete r.votes[voter];
     if (r.imposters.includes(id)) {
@@ -257,7 +259,15 @@ export class Room {
     const { main, decoy } = this.draw();
     const count = this.settings.imposters === 2 && players.length >= 10 ? 2 : 1;
     const ids = players.map((p) => p.id);
-    this.round = { id: newId(8), n, main, decoy, imposters: this.pickImposters(ids, count), participants: ids, locked: [], votes: {} };
+    const imposters = this.pickImposters(ids, count);
+    // Jesters: random among the rest, always leaving at least 2 normal crew.
+    const rest = ids.filter((id) => !imposters.includes(id));
+    const jesters: string[] = [];
+    while (jesters.length < Math.min(JESTERS, rest.length - 2)) {
+      const left = rest.filter((id) => !jesters.includes(id));
+      jesters.push(left[randomInt(left.length)]);
+    }
+    this.round = { id: newId(8), n, main, decoy, imposters, jesters, participants: ids, locked: [], votes: {} };
     this.phase = "question";
   }
 
@@ -348,18 +358,30 @@ export class Room {
     const r = this.round!;
     if (r.scored) return this.lastScore(r);
     for (const p of this.players) p.delta = 0;
+    const received = (id: string) => Object.entries(r.votes).filter(([voter, t]) => t === id && voter !== id).length;
+    const award = (id: string) => { const p = this.player(id); if (p) { p.score++; p.delta++; } };
     const lines: VoteLine[] = [];
     for (const voter of r.participants) {
       const target = r.votes[voter] ?? null;
+      // A vote for an imposter scores for anyone, jesters included; voting for yourself never does.
       const point = !!target && target !== voter && r.imposters.includes(target);
-      const p = this.player(voter);
-      if (point && p) { p.score++; p.delta++; }
-      lines.push({ voter: p?.name ?? "?", target: target ? this.player(target)?.name ?? "?" : null, point });
+      if (point) award(voter);
+      const isJester = r.jesters.includes(voter);
+      // A jester scores once per round if anyone else voted for them.
+      const jesterPoint = isJester && received(voter) > 0;
+      if (jesterPoint) award(voter);
+      lines.push({
+        voter: this.player(voter)?.name ?? "?",
+        target: target ? this.player(target)?.name ?? "?" : null,
+        point,
+        role: r.imposters.includes(voter) ? "imposter" : isJester ? "jester" : "crew",
+        received: received(voter),
+        jesterPoint,
+      });
     }
     const imposterScored = r.imposters.map((imp) => {
-      const caught = Object.entries(r.votes).some(([voter, target]) => target === imp && voter !== imp);
-      const p = this.player(imp);
-      if (!caught && p) { p.score++; p.delta++; }
+      const caught = received(imp) > 0;
+      if (!caught) award(imp);
       return !caught;
     });
     r.scored = true;
@@ -380,7 +402,8 @@ export class Room {
     const p = this.player(id)!;
     const target = r.votes[id];
     const caughtBy = Object.entries(r.votes).filter(([voter, t]) => r.imposters.includes(t) && !r.imposters.includes(voter)).length;
-    return { votedFor: target ? this.player(target)?.name ?? null : null, points: p.delta, total: p.score, caughtBy };
+    const votesForMe = Object.entries(r.votes).filter(([voter, t]) => t === id && voter !== id).length;
+    return { votedFor: target ? this.player(target)?.name ?? null : null, points: p.delta, total: p.score, caughtBy, votesForMe };
   }
 
   allLocked() {
@@ -399,7 +422,7 @@ export class Room {
     this.assertPhase("reveal");
     const r = this.round!;
     const { lines, imposterScored } = this.score();
-    this.history.push({ n: r.n, main: r.main, decoy: r.decoy, imposterNames: this.imposterNames(), votes: lines, imposterScored });
+    this.history.push({ n: r.n, main: r.main, decoy: r.decoy, imposterNames: this.imposterNames(), jesterNames: this.jesterNames(), votes: lines, imposterScored });
     this.phase = "imposter";
   }
 
@@ -430,6 +453,10 @@ export class Room {
     this.notice = undefined;
   }
 
+  private jesterNames(): string[] {
+    return (this.round?.jesters ?? []).map((id) => this.player(id)?.name ?? "Someone who left");
+  }
+
   private imposterNames(): string[] {
     return (this.round?.imposters ?? []).map((id) => this.player(id)?.name ?? "Someone who left");
   }
@@ -448,11 +475,11 @@ export class Room {
     const locked = r.locked.includes(id);
     switch (this.phase) {
       case "question":
-        return { kind: "question", name, roundId: r.id, question: isImposter ? r.decoy : r.main, locked, answerLength: this.settings.answerLength, ...(this.canVote(id) ? { voting: this.votingFor(id) } : {}) };
+        return { kind: "question", name, roundId: r.id, question: isImposter ? r.decoy : r.main, locked, answerLength: this.settings.answerLength, ...(this.canVote(id) ? { voting: this.votingFor(id) } : {}), ...(r.jesters.includes(id) ? { jester: true } : {}) };
       case "reveal":
         return { kind: "reveal", name, roundId: r.id, main: r.main, locked, voting: this.votingFor(id) };
       case "imposter":
-        return { kind: "imposter", name, roundId: r.id, youWereImposter: isImposter, imposterNames: this.imposterNames(), decoy: r.decoy, main: r.main, result: this.result(id) };
+        return { kind: "imposter", name, roundId: r.id, youWereImposter: isImposter, youWereJester: r.jesters.includes(id), imposterNames: this.imposterNames(), jesterNames: this.jesterNames(), decoy: r.decoy, main: r.main, result: this.result(id) };
     }
   }
 
@@ -487,6 +514,7 @@ export class Room {
       v.decoy = r.decoy;
       const last = this.history[this.history.length - 1];
       v.votes = last?.votes ?? [];
+      v.jesterNames = this.jesterNames();
       v.imposterScored = last?.imposterScored ?? [];
     }
     return v;

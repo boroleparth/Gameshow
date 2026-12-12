@@ -59,7 +59,7 @@ export function PlayerScreen({ me, code, sound }: { me: PlayerView; code: string
           <p className="small">{me.imposterNames.length > 1 ? "The imposters were" : "The imposter was"}</p>
           <h1 className="crew-title"><span aria-hidden="true">🕵️ </span>{me.imposterNames.join(" and ")}</h1>
           <p className="crew-q"><span className="small">Their question:</span> {me.decoy}</p>
-          <CrewPoints r={me.result} imposters={me.imposterNames} />
+          {me.youWereJester ? <JesterPoints r={me.result} imposters={me.imposterNames} /> : <CrewPoints r={me.result} imposters={me.imposterNames} />}
         </div>
       );
   }
@@ -107,6 +107,7 @@ function Question({ me, code }: { me: Extract<PlayerView, { kind: "question" }>;
     <form className="screen question" onSubmit={lock}>
       <div className="question-text">
         <p className="corner-name static">{me.name}</p>
+        {me.jester && <p className="jester-badge"><span aria-hidden="true">🃏</span> You're a jester: get people to vote for you</p>}
         <h1 ref={heading} tabIndex={-1} aria-live="polite">{me.question}</h1>
       </div>
       <div className="question-answer">
@@ -231,6 +232,20 @@ function ImposterPoints({ r }: { r: MyResult }) {
       <p className="pts on-red">
         {r.caughtBy === 0 ? "Nobody caught you · +1 point" : `${r.caughtBy} ${r.caughtBy === 1 ? "person" : "people"} caught you · no point`} · {r.total} total
       </p>
+    </div>
+  );
+}
+
+function JesterPoints({ r, imposters }: { r: MyResult; imposters: string[] }) {
+  const caught = r.votedFor !== null && imposters.includes(r.votedFor);
+  return (
+    <div className="points-line">
+      <p className="jester-badge"><span aria-hidden="true">🃏</span> You were a jester</p>
+      <p>
+        {r.votesForMe === 0 ? "Nobody fell for it" : `${r.votesForMe} ${r.votesForMe === 1 ? "person" : "people"} voted for you`}
+        {caught ? ` · and you caught ${r.votedFor}` : ""}
+      </p>
+      <p className={`pts ${r.points ? "" : "zero"}`}>{r.points ? `+${r.points} point${r.points > 1 ? "s" : ""}` : "No point"} · {r.total} total</p>
     </div>
   );
 }

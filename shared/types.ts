@@ -32,7 +32,8 @@ export const CATEGORIES: { id: string; label: string }[] = [
   { id: "colours", label: "Colours" },
 ];
 
-export const MIN_PLAYERS = 4;
+export const JESTERS = 3;      // every round: 3 jesters with the crew's question
+export const MIN_PLAYERS = 6;  // 1 imposter + 3 jesters + 2 crew
 export const MAX_PLAYERS = 20;
 export const MAX_NAME = 16;
 export const MAX_QUESTION = 90;
@@ -63,9 +64,9 @@ export type Phase = "lobby" | "question" | "reveal" | "imposter" | "gameover";
 export type PlayerView =
   | { kind: "lobby"; name: string }
   | { kind: "waiting"; name: string } // late joiner, or sitting out this round
-  | { kind: "question"; name: string; roundId: string; question: string; locked: boolean; answerLength: number; voting?: Voting }
+  | { kind: "question"; name: string; roundId: string; question: string; locked: boolean; answerLength: number; voting?: Voting; jester?: boolean }
   | { kind: "reveal"; name: string; roundId: string; main: string; locked: boolean; voting: Voting }
-  | { kind: "imposter"; name: string; roundId: string; youWereImposter: boolean; imposterNames: string[]; decoy: string; main: string; result: MyResult }
+  | { kind: "imposter"; name: string; roundId: string; youWereImposter: boolean; youWereJester: boolean; imposterNames: string[]; jesterNames: string[]; decoy: string; main: string; result: MyResult }
   | { kind: "gameover"; name: string };
 
 /** Voting on a phone: everyone in the round (yourself included) and your current vote. */
@@ -80,12 +81,16 @@ export interface MyResult {
   points: number;          // earned this round
   total: number;           // running total
   caughtBy: number;        // how many others voted for the imposter (shown to the imposter)
+  votesForMe: number;      // how many others voted for you (shown to a jester)
 }
 
 export interface VoteLine {
   voter: string;
   target: string | null; // null = didn't vote
-  point: boolean;
+  point: boolean;        // voted for the imposter
+  role: "crew" | "imposter" | "jester";
+  received: number;      // votes this player got from others
+  jesterPoint: boolean;  // a jester who drew at least one vote
 }
 
 export interface ScoreLine {
@@ -110,6 +115,7 @@ export interface RoundSummary {
   main: string;
   decoy: string;
   imposterNames: string[];
+  jesterNames?: string[];
   votes?: VoteLine[];
   imposterScored?: boolean[]; // per imposter: nobody caught them
 }
@@ -128,6 +134,7 @@ export interface HostView {
   history: RoundSummary[];
   votedCount: number;          // during question and reveal
   votes?: VoteLine[];          // from Show imposter on
+  jesterNames?: string[];      // from Show imposter on
   imposterScored?: boolean[];  // from Show imposter on
   scores: ScoreLine[];
   notice?: string;

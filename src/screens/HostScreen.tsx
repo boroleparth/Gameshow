@@ -136,7 +136,7 @@ function Tv({ h, status, error }: { h: HostView; status: string; error: string |
                 : <PlayerGrid players={h.players} phase={h.phase} manage />}
               {adding && <AddName onDone={() => setAdding(false)} full={h.players.length >= MAX_PLAYERS} />}
               {h.readyCount < MIN_PLAYERS && (
-                <p className="tv-hint">Need at least {MIN_PLAYERS} players with a phone to start ({h.readyCount} so far).</p>
+                <p className="tv-hint">Need at least {MIN_PLAYERS} players with a phone to start: 1 imposter, 3 jesters and 2 crew ({h.readyCount} so far).</p>
               )}
             </section>
           </div>
@@ -163,6 +163,7 @@ function Tv({ h, status, error }: { h: HostView; status: string; error: string |
           <div className="tv-imposter" role="status">
             <p className="tv-tag"><span aria-hidden="true">⚠</span> Imposter revealed</p>
             <p className="tv-imp-head">{h.imposterNames.length > 1 ? "The imposters were " : "The imposter was "}<span>{h.imposterNames.join(" & ")}</span></p>
+            {h.jesterNames && h.jesterNames.length > 0 && <p className="tv-jesters">Jesters: <b>{h.jesterNames.join(", ")}</b></p>}
             <p className="tv-imp-q">Their question: <b>{h.decoy}</b> <span className="tv-imp-q2">· Everyone else: {h.main}</span></p>
             {h.votes && <VoteGrid h={h} />}
           </div>
@@ -373,19 +374,33 @@ function VoteGrid({ h }: { h: HostView }) {
   const names = h.imposterNames ?? [];
   const summary = names.length > 1
     ? names.map((n, i) => `${n}: ${scored[i] ? "nobody caught them, +1" : "caught"}`).join(" · ")
-    : scored[0] ? `Nobody caught ${names[0]} · +1 point for the imposter` : `${caught} ${caught === 1 ? "person" : "people"} caught ${names[0]} · no point for the imposter`;
+    : scored[0] ? `Nobody caught ${names[0]} · +1 point for the imposter` : `${caught} caught ${names[0]} · no point for the imposter`;
+  const jesterHits = votes.filter((v) => v.jesterPoint).map((v) => `${v.voter} +1`);
+  const jesterLine = votes.some((v) => v.role === "jester") ? ` · Jester points: ${jesterHits.length ? jesterHits.join(", ") : "none"}` : "";
   return (
     <>
       <ul className="tv-votes" aria-label="Votes">
         {votes.map((v) => (
-          <li key={v.voter} className={v.point ? "hit" : ""}>
-            {v.point && <span className="tv-plus">+1</span>}
-            <span className="tv-voter">{v.voter}</span>
-            <span className="tv-target">{v.target ? `voted ${v.target}` : "didn't vote"}</span>
+          <li key={v.voter} className={v.point ? "hit" : v.jesterPoint ? "jhit" : ""}>
+            {(v.point || v.jesterPoint) && (
+              <span className="tv-plus">
+                {v.point && <span>+1</span>}
+                {v.jesterPoint && <span className="tv-plus-j">+1</span>}
+              </span>
+            )}
+            <span className="tv-voter">
+              {v.voter}
+              {v.role === "imposter" && <span className="tv-role imp">Imposter</span>}
+              {v.role === "jester" && <span className="tv-role jest">Jester</span>}
+            </span>
+            <span className="tv-target">
+              {v.target ? `voted ${v.target}` : "didn't vote"}
+              {v.role === "jester" ? ` · ${v.received} vote${v.received === 1 ? "" : "s"}` : ""}
+            </span>
           </li>
         ))}
       </ul>
-      <p className="tv-sub">{summary}</p>
+      <p className="tv-sub">{summary}{jesterLine}</p>
     </>
   );
 }

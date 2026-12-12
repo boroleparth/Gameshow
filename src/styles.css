@@ -197,6 +197,12 @@ textarea { resize: none; }
 .pts.zero { background: var(--plum-3); color: var(--cream); }
 .pts.on-red { background: #fff; color: #b3241a; }
 
+.jester-badge {
+  display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; width: fit-content;
+  background: #7b3fe4; color: #fff; font-weight: 600; font-size: 0.95rem; padding: 4px 12px; border-radius: 999px; margin-bottom: 8px;
+}
+.points-line .jester-badge { align-self: center; margin-bottom: 0; }
+
 /* Imposter shown */
 .imposter-you {
   background: var(--red); color: #fff;
@@ -336,6 +342,14 @@ textarea { resize: none; }
 .tv-votes { list-style: none; margin: 0.4em 0 0; padding: 0; width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(15em, 1fr)); gap: 0.9em; text-align: left; }
 .tv-votes li { background: var(--plum-2); border-radius: 1em; padding: 0.8em 1em; border: 0.15em solid transparent; display: grid; grid-template-columns: 1fr auto; font-size: 1.5em; }
 .tv-votes li.hit { border-color: var(--green); }
+.tv-votes li.jhit { border-color: #7b3fe4; }
+.tv-plus { display: flex; gap: 0.3em; }
+.tv-plus-j { color: #c9a7ff; }
+.tv-role { font: 600 0.55em var(--body); text-transform: uppercase; letter-spacing: 0.04em; padding: 0.15em 0.6em; border-radius: 999px; margin-left: 0.5em; vertical-align: middle; color: #fff; }
+.tv-role.imp { background: var(--red); }
+.tv-role.jest { background: #7b3fe4; }
+.tv-jesters { font-size: 1.9em; color: var(--muted); }
+.tv-jesters b { color: #c9a7ff; }
 .tv-voter { font: 600 1.15em var(--head); grid-column: 1; }
 .tv-target { color: var(--muted); font-size: 0.85em; grid-column: 1; }
 .tv-plus { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: var(--green); font: 600 1.3em var(--head); }

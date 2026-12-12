@@ -74,7 +74,7 @@ describe("host engine with 20 phones", () => {
   });
 
   it("a phone that reconnects gets its seat and question back; the old link is signed out", () => {
-    const { engine, phones } = setup(5);
+    const { engine, phones } = setup(7);
     engine.action({ type: "start" });
     const seat = phones[0].inbox.find((m) => m.t === "res") as any;
     const { playerId, token } = seat.res;
@@ -91,7 +91,7 @@ describe("host engine with 20 phones", () => {
   });
 
   it("refuses bad messages and lock before joining", () => {
-    const { engine } = setup(4);
+    const { engine } = setup(6);
     const p = new Phone(engine, "x");
     engine.message("x", { nonsense: true });
     engine.message("x", null);
@@ -101,7 +101,7 @@ describe("host engine with 20 phones", () => {
   });
 
   it("kick and remove sign the phone out", () => {
-    const { engine, phones } = setup(4);
+    const { engine, phones } = setup(6);
     const id = (phones[1].inbox.find((m) => m.t === "res") as any).res.playerId;
     engine.action({ type: "remove", playerId: id });
     expect(phones[1].inbox.at(-1)).toMatchObject({ t: "kicked" });

@@ -33,11 +33,11 @@ describe("question bank", () => {
 });
 
 describe("lobby", () => {
-  it("needs 4 players with a phone to start", () => {
-    const { room } = roomWith(3);
+  it("needs 6 players with a phone to start", () => {
+    const { room } = roomWith(5);
     room.addName("NoPhone");
-    expect(() => room.start()).toThrow(/at least 4/);
-    room.join("P4");
+    expect(() => room.start()).toThrow(/at least 6/);
+    room.join("P6");
     expect(() => room.start()).not.toThrow();
   });
 
@@ -75,11 +75,16 @@ describe("dealing", () => {
     const counts = new Map<string, number>();
     qs.forEach((q) => counts.set(q, (counts.get(q) ?? 0) + 1));
     expect([...counts.values()].sort((a, b) => a - b)).toEqual([1, 8]);
-    for (const v of views) expect(Object.keys(v).sort()).toEqual(["answerLength", "kind", "locked", "name", "question", "roundId"]);
+    // Nothing in a question view hints at the imposter; only the 3 jesters see a jester flag.
+    for (const v of views) {
+      const keys = Object.keys(v).filter((k) => k !== "jester").sort();
+      expect(keys).toEqual(["answerLength", "kind", "locked", "name", "question", "roundId"]);
+    }
+    expect(views.filter((v) => v.kind === "question" && v.jester)).toHaveLength(3);
   });
 
   it("the TV never shows a question during answering, or the imposter before Show imposter", () => {
-    const { room, players } = roomWith(5);
+    const { room, players } = roomWith(7);
     room.start();
     const json = JSON.stringify(room.hostView(93));
     expect(json).not.toContain(room.round!.main);
@@ -124,26 +129,26 @@ describe("dealing", () => {
   });
 
   it("shuffle bag: a late joiner gets a turn in the current cycle", () => {
-    const { room } = roomWith(4);
+    const { room } = roomWith(6);
     room.start(); finishRound(room);
     const late = room.join("Late");
     const picks: string[] = [];
-    for (let r = 0; r < 4; r++) { room.next(); picks.push(room.round!.imposters[0]); finishRound(room); }
+    for (let r = 0; r < 6; r++) { room.next(); picks.push(room.round!.imposters[0]); finishRound(room); }
     expect(picks).toContain(late.id);
   });
 
   it("shuffle bag: skip gives the turn back and keeps 'not twice in a row'", () => {
-    const { room } = roomWith(4);
+    const { room } = roomWith(6);
     room.start(); const first = room.round!.imposters[0]; finishRound(room);
     room.next();
     const skipped = room.round!.imposters[0];
     room.skip();
     expect(room.round!.imposters[0]).not.toBe(first);
-    // After the skip, the 4-player cycle still covers everyone exactly once.
+    // After the skip, the 6-player cycle still covers everyone exactly once.
     const cycle = [first, room.round!.imposters[0]];
     finishRound(room);
-    for (let r = 0; r < 2; r++) { room.next(); cycle.push(room.round!.imposters[0]); finishRound(room); }
-    expect(new Set(cycle).size).toBe(4);
+    for (let r = 0; r < 4; r++) { room.next(); cycle.push(room.round!.imposters[0]); finishRound(room); }
+    expect(new Set(cycle).size).toBe(6);
     expect(cycle).toContain(skipped);
   });
 
@@ -164,7 +169,7 @@ describe("dealing", () => {
   });
 
   it("reveal waits for everyone unless forced", () => {
-    const { room, players } = roomWith(4);
+    const { room, players } = roomWith(6);
     room.start();
     room.lock(players[0].id, room.round!.id);
     expect(() => room.reveal(false)).toThrow(/Not everyone/);
@@ -174,7 +179,7 @@ describe("dealing", () => {
   });
 
   it("never repeats a pair until the bank runs out, then reshuffles and tells the host", () => {
-    const { room } = roomWith(4);
+    const { room } = roomWith(6);
     room.updateSettings({ categories: ["colours"] });
     const size = bank.pairs.filter((p) => p.category === "colours").length;
     const seen = new Set<string>();
@@ -193,7 +198,7 @@ describe("dealing", () => {
   it("swaps main and decoy between uses", () => {
     const mains = new Set<string>();
     for (let i = 0; i < 40; i++) {
-      const { room } = roomWith(4);
+      const { room } = roomWith(6);
       room.updateSettings({ categories: ["colours"], spiceMin: 3, spiceMax: 3 });
       room.start();
       mains.add(room.round!.main);
@@ -202,7 +207,7 @@ describe("dealing", () => {
   });
 
   it("late joiners wait for the next round", () => {
-    const { room } = roomWith(4);
+    const { room } = roomWith(6);
     room.start();
     const late = room.join("Late");
     expect(room.playerView(late.id)!.kind).toBe("waiting");
@@ -212,7 +217,7 @@ describe("dealing", () => {
   });
 
   it("flags when the imposter leaves, and skip deals a new pair", () => {
-    const { room } = roomWith(5);
+    const { room } = roomWith(7);
     room.start();
     room.remove(room.round!.imposters[0]);
     expect(room.notice).toMatch(/Skip round/);
@@ -224,7 +229,7 @@ describe("dealing", () => {
   });
 
   it("stops after the round limit", () => {
-    const { room } = roomWith(4);
+    const { room } = roomWith(6);
     room.updateSettings({ rounds: 3 });
     for (let i = 0; i < 3; i++) { i ? room.next() : room.start(); finishRound(room); }
     room.next();
@@ -235,7 +240,7 @@ describe("dealing", () => {
   });
 
   it("survives a laptop reload (snapshot and restore)", () => {
-    const { room, players } = roomWith(5);
+    const { room, players } = roomWith(7);
     room.start();
     room.lock(players[0].id, room.round!.id);
     const back = Room.restore(JSON.parse(JSON.stringify(room.snapshot())), bank.pairs);
@@ -245,7 +250,7 @@ describe("dealing", () => {
   });
 
   it("rejects bad actions", () => {
-    const { room, players } = roomWith(4);
+    const { room, players } = roomWith(6);
     expect(() => room.reveal(true)).toThrow(GameError);
     expect(() => room.showImposter()).toThrow(GameError);
     expect(() => room.lock(players[0].id, "nope")).toThrow(/over/);
@@ -349,6 +354,80 @@ describe("voting and points", () => {
     lockAll(room); room.vote(crew[1], r2.id, r2.imposters[0]); room.reveal(false);
     room.end();
     expect(room.history.at(-1)!.votes).toBeDefined();
+  });
+});
+
+describe("jesters", () => {
+  function deal(n = 8) {
+    const { room, players } = roomWith(n);
+    room.start();
+    const r = room.round!;
+    const lockAll = () => r.participants.forEach((id) => room.lock(id, r.id));
+    const crew = r.participants.filter((id) => !r.imposters.includes(id) && !r.jesters.includes(id));
+    return { room, players, r, imp: r.imposters[0], jesters: r.jesters, crew, lockAll };
+  }
+
+  it("every round has 3 jesters with the crew's question, never the imposter", () => {
+    for (let g = 0; g < 50; g++) {
+      const { room, r, imp, jesters } = deal();
+      expect(jesters).toHaveLength(3);
+      expect(jesters).not.toContain(imp);
+      for (const j of jesters) {
+        const v = room.playerView(j)!;
+        expect(v.kind === "question" && v.question).toBe(r.main);
+        expect(v.kind === "question" && v.jester).toBe(true);
+      }
+      const iv = room.playerView(imp)!;
+      expect(iv.kind === "question" && iv.jester).toBeFalsy();
+    }
+  });
+
+  it("a jester scores once per round when others vote for them; the voters get nothing", () => {
+    const { room, r, jesters, crew, lockAll } = deal();
+    lockAll();
+    room.vote(crew[0], r.id, jesters[0]);
+    room.vote(crew[1], r.id, jesters[0]);
+    room.reveal(false); room.showImposter();
+    expect(room.player(jesters[0])!.score).toBe(1); // 2 votes, still 1 point
+    expect(room.player(jesters[1])!.score).toBe(0);
+    expect(room.player(crew[0])!.score).toBe(0);
+    const line = room.hostView(57).votes!.find((l) => l.voter === room.player(jesters[0])!.name)!;
+    expect(line).toMatchObject({ role: "jester", received: 2, jesterPoint: true });
+    const jv = room.playerView(jesters[0]) as Extract<ReturnType<Room["playerView"]>, { kind: "imposter" }>;
+    expect(jv.youWereJester).toBe(true);
+    expect(jv.result.votesForMe).toBe(2);
+  });
+
+  it("a jester who votes for the imposter and draws a vote scores twice; self-votes count for nothing", () => {
+    const { room, r, imp, jesters, crew, lockAll } = deal();
+    lockAll();
+    room.vote(jesters[0], r.id, imp);
+    room.vote(crew[0], r.id, jesters[0]);
+    room.vote(jesters[1], r.id, jesters[1]); // votes for themselves
+    room.reveal(false); room.showImposter();
+    expect(room.player(jesters[0])!.score).toBe(2);
+    expect(room.player(jesters[1])!.score).toBe(0);
+    expect(room.player(imp)!.score).toBe(0); // caught by jesters[0]
+  });
+
+  it("the TV learns who the jesters were only at Show imposter", () => {
+    const { room, jesters, lockAll } = deal();
+    lockAll(); room.reveal(false);
+    const rv = room.hostView(57);
+    expect(rv.jesterNames).toBeUndefined();
+    expect(JSON.stringify(rv)).not.toMatch(/jester/i);
+    room.showImposter();
+    expect(room.hostView(57).jesterNames!.sort()).toEqual(jesters.map((j) => room.player(j)!.name).sort());
+  });
+
+  it("2 imposters with 10 players still get 3 jesters and leave crew", () => {
+    const { room } = roomWith(10);
+    room.updateSettings({ imposters: 2 });
+    room.start();
+    const r = room.round!;
+    expect(r.imposters).toHaveLength(2);
+    expect(r.jesters).toHaveLength(3);
+    expect(r.jesters.some((j) => r.imposters.includes(j))).toBe(false);
   });
 });
 
