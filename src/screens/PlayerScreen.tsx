@@ -206,7 +206,7 @@ function VotePage({ roundId, voting, label, question, name }: { roundId: string;
         <div className="vote-grid" role="radiogroup" aria-label="Vote for the imposter">
           {voting.options.map((o) => (
             <button key={o.id} role="radio" aria-checked={chosen === o.id} className={`vote-btn ${chosen === o.id ? "sel" : ""}`} onClick={() => pick(o.id)}>
-              {o.name}{o.name === name ? " (you)" : ""}{chosen === o.id ? " ✓" : ""}
+              {o.name}{chosen === o.id ? " ✓" : ""}
             </button>
           ))}
         </div>

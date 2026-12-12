@@ -333,6 +333,9 @@ export class Room {
     if (!r.participants.includes(playerId)) throw new GameError("You're not in this round.");
     if (this.phase === "question" && !r.locked.includes(playerId)) throw new GameError("Lock in your answer first.");
     if (!r.participants.includes(target)) throw new GameError("That player isn't in this round.");
+    // Nobody votes for themselves. (Hiding only the imposter's or jesters' own
+    // name would give their role away, so the rule is the same for everyone.)
+    if (target === playerId) throw new GameError("You can't vote for yourself.");
     r.votes[playerId] = target;
   }
 
@@ -344,7 +347,7 @@ export class Room {
   private votingFor(id: string): Voting {
     const r = this.round!;
     return {
-      options: r.participants.map((pid) => ({ id: pid, name: this.player(pid)?.name ?? "?" })),
+      options: r.participants.filter((pid) => pid !== id).map((pid) => ({ id: pid, name: this.player(pid)?.name ?? "?" })),
       myVote: r.votes[id] ?? null,
     };
   }

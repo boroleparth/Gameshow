@@ -33,7 +33,7 @@ There is no game server. The host laptop runs the game in the browser, and each 
 
 Jesters: every round, 3 players besides the imposter are secretly jesters. They get the same question as the crew, and their phone tells them to draw votes. A jester gets 1 point a round if anyone else votes for them; the voter gets nothing. Jesters can still earn the normal point for voting for the imposter. The TV reveals the jesters at Show imposter.
 
-Voting and points: once a player locks in, they can swipe between their answer and a vote page, and change their vote until Show imposter. A vote for the imposter earns 1 point; voting for yourself earns nothing. An imposter nobody else voted for earns 1 point. The TV shows how many have voted, then every vote at Show imposter. Points stack across games in the room (press P for the scoreboard) until the host resets them or closes the room.
+Voting and points: once a player locks in, they can swipe between their answer and a vote page, and change their vote until Show imposter. A vote for the imposter earns 1 point. Nobody can vote for themselves (your own name isn't on the list, so the list can't hint at your role). An imposter nobody else voted for earns 1 point. The TV shows how many have voted, then every vote at Show imposter. Points stack across games in the room (press P for the scoreboard) until the host resets them or closes the room.
 
 Choosing the imposter: a shuffle bag. Everyone is the imposter once, in random order, before anyone repeats, and nobody is picked two rounds in a row. A player who joins mid-game is added to the current cycle, and Skip round gives the skipped imposter their turn back.
 

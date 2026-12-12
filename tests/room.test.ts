@@ -278,7 +278,8 @@ describe("voting and points", () => {
     room.vote(crew[0], r.id, imp); // changed mind
     const v = room.playerView(crew[0]) as Extract<ReturnType<Room["playerView"]>, { kind: "question" }>;
     expect(v.voting!.myVote).toBe(imp);
-    expect(v.voting!.options).toHaveLength(6);
+    expect(v.voting!.options).toHaveLength(5); // everyone but yourself
+    expect(v.voting!.options.map((o) => o.id)).not.toContain(crew[0]);
     lockAll(room); room.reveal(false);
     room.vote(crew[1], r.id, imp);
     room.showImposter();
@@ -315,15 +316,16 @@ describe("voting and points", () => {
     expect(iv.result.caughtBy).toBe(2);
   });
 
-  it("imposter scores when nobody else votes for them; their own vote doesn't count or earn", () => {
+  it("nobody can vote for themselves; an imposter nobody votes for scores", () => {
     const { room, r, imp, crew } = roundWith();
     lockAll(room);
-    room.vote(imp, r.id, imp); // votes for themselves
+    expect(() => room.vote(imp, r.id, imp)).toThrow(/yourself/);
+    expect(() => room.vote(crew[0], r.id, crew[0])).toThrow(/yourself/);
     room.vote(crew[0], r.id, crew[1]);
     room.reveal(false); room.showImposter();
     expect(room.player(imp)!.score).toBe(1); // nobody caught them (self-vote ignored), and no voter point
     expect(room.hostView(57).imposterScored).toEqual([true]);
-    expect(room.hostView(57).votes!.find((l) => l.voter === room.player(imp)!.name)!.point).toBe(false);
+    expect(room.hostView(57).votes!.find((l) => l.voter === room.player(imp)!.name)!.target).toBeNull();
   });
 
   it("points stack across games and survive a reload; reset clears them", () => {
@@ -333,7 +335,8 @@ describe("voting and points", () => {
     room.start();
     const r2 = room.round!;
     lockAll(room);
-    room.vote(crew[0], r2.id, r2.imposters[0]);
+    // If crew[0] is dealt imposter this time, they can't vote for themselves; nobody catches them instead.
+    if (r2.imposters[0] !== crew[0]) room.vote(crew[0], r2.id, r2.imposters[0]);
     room.reveal(false); room.showImposter();
     // Either way crew[0] ends on 2: a right vote, or (if dealt imposter and only they voted for themselves) the uncaught-imposter point.
     const expected = 2;
@@ -351,7 +354,8 @@ describe("voting and points", () => {
     room.skip();
     expect(Object.keys(room.round!.votes)).toHaveLength(0);
     const r2 = room.round!;
-    lockAll(room); room.vote(crew[1], r2.id, r2.imposters[0]); room.reveal(false);
+    const voter = r2.participants.find((id) => !r2.imposters.includes(id))!;
+    lockAll(room); room.vote(voter, r2.id, r2.imposters[0]); room.reveal(false);
     room.end();
     expect(room.history.at(-1)!.votes).toBeDefined();
   });
@@ -398,12 +402,12 @@ describe("jesters", () => {
     expect(jv.result.votesForMe).toBe(2);
   });
 
-  it("a jester who votes for the imposter and draws a vote scores twice; self-votes count for nothing", () => {
+  it("a jester who votes for the imposter and draws a vote scores twice; jesters can't vote for themselves", () => {
     const { room, r, imp, jesters, crew, lockAll } = deal();
     lockAll();
     room.vote(jesters[0], r.id, imp);
     room.vote(crew[0], r.id, jesters[0]);
-    room.vote(jesters[1], r.id, jesters[1]); // votes for themselves
+    expect(() => room.vote(jesters[1], r.id, jesters[1])).toThrow(/yourself/);
     room.reveal(false); room.showImposter();
     expect(room.player(jesters[0])!.score).toBe(2);
     expect(room.player(jesters[1])!.score).toBe(0);
