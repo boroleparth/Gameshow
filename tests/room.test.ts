@@ -330,7 +330,8 @@ describe("voting and points", () => {
     lockAll(room);
     room.vote(crew[0], r2.id, r2.imposters[0]);
     room.reveal(false); room.showImposter();
-    const expected = crew[0] === r2.imposters[0] ? 1 : 2;
+    // Either way crew[0] ends on 2: a right vote, or (if dealt imposter and only they voted for themselves) the uncaught-imposter point.
+    const expected = 2;
     expect(room.player(crew[0])!.score).toBe(expected);
     const back = Room.restore(JSON.parse(JSON.stringify(room.snapshot())), bank.pairs);
     expect(back.player(crew[0])!.score).toBe(expected);
