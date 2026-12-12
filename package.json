@@ -1,0 +1,46 @@
+{
+  "name": "off-script",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Off Script: a party game where every phone gets a weird question and a secret imposter gets a slightly different one.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c magenta,cyan \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:server": "tsx watch server/index.ts",
+    "dev:web": "vite",
+    "validate:questions": "tsx scripts/validate-questions.ts",
+    "build": "npm run validate:questions && tsc -p tsconfig.json && vite build",
+    "start": "NODE_ENV=production tsx server/index.ts",
+    "test": "vitest run",
+    "simulate": "tsx scripts/simulate.ts",
+    "icons": "node scripts/make-icons.mjs"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "socket.io": "^4.8.4",
+    "tsx": "^4.23.15"
+  },
+  "devDependencies": {
+    "@fontsource/fredoka": "^5.3.1",
+    "@fontsource/inter": "^5.3.1",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "socket.io-client": "^4.8.4",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2",
+    "zustand": "^5.1.0"
+  }
+}
