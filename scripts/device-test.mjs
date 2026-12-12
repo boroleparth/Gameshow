@@ -135,10 +135,9 @@ try {
     await fits(p, "question screen", ["h1", "textarea", "button.btn.primary"]);
     await p.page.screenshot({ path: `${OUT}phone-question-${slug(p.device)}.png` });
   }
-  const jesterPhones = [];
-  for (const p of phones) if (await p.page.$(".jester-badge")) jesterPhones.push(p);
-  check(jesterPhones.length === 3, `exactly 3 phones see the jester note (${jesterPhones.length})`);
-  if (jesterPhones[0]) await jesterPhones[0].page.screenshot({ path: `${OUT}phone-jester-question-${slug(jesterPhones[0].device)}.png` });
+  let jesterNotes = 0;
+  for (const p of phones) if (await p.page.$(".jester-badge")) jesterNotes++;
+  check(jesterNotes === 0, "no phone sees a jester note (jesters are off)");
   const questions = await Promise.all(phones.map((p) => p.page.textContent(".question-text h1")));
   check(new Set(questions).size === 2, "phones got 2 different questions (one imposter)");
 
@@ -221,10 +220,7 @@ try {
   for (const p of phones) if (await p.page.$(".points-line")) withPoints++;
   check(withPoints === phones.length, `every phone shows its points (${withPoints} of ${phones.length})`);
   check((await tv.locator(".tv-votes li").count()) === phones.length, "TV reveals every vote at Show imposter");
-  check((await tv.locator(".tv-role.jest").count()) === 3, "TV tags the 3 jesters at Show imposter");
-  let jesterResults = 0;
-  for (const p of phones) if (await p.page.locator(".points-line .jester-badge").count()) { jesterResults++; await p.page.screenshot({ path: `${OUT}phone-jester-result-${slug(p.device)}.png` }); }
-  check(jesterResults === 3, `3 phones show the jester result (${jesterResults})`);
+  check((await tv.locator(".tv-role.jest").count()) === 0, "TV shows no jesters");
   await tv.keyboard.press("p");
   await tv.waitForSelector(".tv-overlay .tv-board", { timeout: 5000 });
   await tv.screenshot({ path: `${OUT}tv-4b-scores.png` });

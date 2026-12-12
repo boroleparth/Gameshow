@@ -4,7 +4,7 @@ A party game that runs in the browser. A laptop connected to the TV hosts the ro
 
 **Play:** https://boroleparth.github.io/Gameshow/
 
-- 6 to 20 players, one phone each, built around groups of 8 or 9.
+- 4 to 20 players, one phone each, built around groups of 8 or 9.
 - The host laptop shows the room code, QR code and every reveal on the TV. Space moves the game on.
 - Phones play in landscape and can install the app (Android: Install button; iPhone: Share, then Add to Home Screen).
 - No accounts and no server. Voting and points are built in. 57 question pairs ship with it.
@@ -30,8 +30,6 @@ There is no game server. The host laptop runs the game in the browser, and each 
 | Laptop and phone networking (PeerJS) | `src/net/` |
 | TV screen, phone screens, join screen | `src/screens/` |
 | Question bank (57 pairs) | `shared/questions.json` |
-
-Jesters: every round, 3 players besides the imposter are secretly jesters. They get the same question as the crew, and their phone tells them to draw votes. A jester gets 1 point a round if anyone else votes for them; the voter gets nothing. Jesters can still earn the normal point for voting for the imposter. The TV reveals the jesters at Show imposter.
 
 Voting and points: once a player locks in, they can swipe between their answer and a vote page, and change their vote until Show imposter. A vote for the imposter earns 1 point. Nobody can vote for themselves (your own name isn't on the list, so the list can't hint at your role). An imposter nobody else voted for earns 1 point. The TV shows how many have voted, then every vote at Show imposter. Points stack across games in the room (press P for the scoreboard) until the host resets them or closes the room.
 

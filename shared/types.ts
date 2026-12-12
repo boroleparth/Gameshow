@@ -32,8 +32,8 @@ export const CATEGORIES: { id: string; label: string }[] = [
   { id: "colours", label: "Colours" },
 ];
 
-export const JESTERS = 3;      // every round: 3 jesters with the crew's question
-export const MIN_PLAYERS = 6;  // 1 imposter + 3 jesters + 2 crew
+export const JESTERS = 0;      // jesters are switched off (set to 3 to bring them back)
+export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 20;
 export const MAX_NAME = 16;
 export const MAX_QUESTION = 90;

@@ -136,7 +136,7 @@ function Tv({ h, status, error }: { h: HostView; status: string; error: string |
                 : <PlayerGrid players={h.players} phase={h.phase} manage />}
               {adding && <AddName onDone={() => setAdding(false)} full={h.players.length >= MAX_PLAYERS} />}
               {h.readyCount < MIN_PLAYERS && (
-                <p className="tv-hint">Need at least {MIN_PLAYERS} players with a phone to start: 1 imposter, 3 jesters and 2 crew ({h.readyCount} so far).</p>
+                <p className="tv-hint">Need at least {MIN_PLAYERS} players with a phone to start ({h.readyCount} so far).</p>
               )}
             </section>
           </div>
