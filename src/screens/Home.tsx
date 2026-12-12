@@ -85,6 +85,7 @@ function JoinForm({ onBack }: { onBack: () => void }) {
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); submit(name); }}>
       <h2>Join a game</h2>
+      <div className="join-fields">
       <label className="field">
         <span>Room code</span>
         <input
@@ -108,11 +109,12 @@ function JoinForm({ onBack }: { onBack: () => void }) {
         <span>{openNames && openNames.length > 0 ? "Or type your name" : "Your name"}</span>
         <input ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_NAME * 2} autoComplete="nickname" />
       </label>
-      {error && <p className="error" role="alert">{error}</p>}
+      </div>
       <div className="row">
         <button type="button" className="btn ghost" onClick={onBack}>Back</button>
         <button className="btn primary" disabled={busy || code.length !== 4 || !name.trim()}>{busy ? "Joining…" : "Join"}</button>
       </div>
+      {error && <p className="error" role="alert">{error}</p>}
     </form>
   );
 }

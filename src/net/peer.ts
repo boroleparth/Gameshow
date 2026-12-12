@@ -15,13 +15,24 @@ export const peerOptions: PeerOptions = {
     : {}),
   config: {
     iceServers: [
-      { urls: "stun:stun.l.google.com:19302" },
-      { urls: "stun:stun1.l.google.com:19302" },
+      { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
       { urls: "stun:stun.cloudflare.com:3478" },
+      ...turnServers(),
     ],
   },
   debug: 0,
 };
+
+/**
+ * Optional relay (TURN) for networks that block direct links, e.g. a phone on
+ * mobile data. Set at build time: VITE_TURN_URLS (comma-separated),
+ * VITE_TURN_USERNAME, VITE_TURN_CREDENTIAL.
+ */
+function turnServers(): RTCIceServer[] {
+  const urls = (env.VITE_TURN_URLS ?? "").split(",").map((s: string) => s.trim()).filter(Boolean);
+  if (!urls.length) return [];
+  return [{ urls, username: env.VITE_TURN_USERNAME, credential: env.VITE_TURN_CREDENTIAL }];
+}
 
 export function newPeer(id?: string): Peer {
   return id ? new Peer(id, peerOptions) : new Peer(peerOptions);

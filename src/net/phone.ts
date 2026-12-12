@@ -29,35 +29,55 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
 function getPeer(): Promise<Peer> {
   if (peer && !peer.destroyed && peer.open) return Promise.resolve(peer);
-  if (peer && !peer.destroyed && !peer.disconnected) {
-    const p = peer;
-    return new Promise((res, rej) => { p.once("open", () => res(p)); p.once("error", rej); });
-  }
   peer?.destroy();
   const p = newPeer();
   peer = p;
-  p.on("disconnected", () => { if (!p.destroyed) setTimeout(() => !p.destroyed && p.reconnect(), 1000); });
+  p.on("disconnected", () => { if (!p.destroyed && peer === p) setTimeout(() => !p.destroyed && p.reconnect(), 1000); });
   return new Promise((res, rej) => {
-    p.once("open", () => res(p));
-    p.once("error", (e) => rej(e));
+    const t = setTimeout(() => { p.destroy(); rej(new Error("broker")); }, 10000);
+    p.once("open", () => { clearTimeout(t); res(p); });
+    p.once("error", () => { clearTimeout(t); p.destroy(); rej(new Error("broker")); });
   });
 }
 
-/** Open a data connection to the room's laptop. */
-async function connectTo(roomCode: string): Promise<void> {
+/**
+ * Open a data connection to the room's laptop. Fails with:
+ * "broker" (can't reach the connection service), "no-room" (no laptop has that
+ * code) or "direct" (found the laptop but the network blocked the direct link).
+ */
+async function connectTo(roomCode: string, attempts = 2): Promise<void> {
   if (conn?.open && code === roomCode) return;
   conn?.close();
   code = roomCode;
+  for (let i = 1; ; i++) {
+    try { return await connectOnce(roomCode); }
+    catch (e) {
+      const kind = (e as Error).message;
+      if (kind === "no-room" || i >= attempts) throw e;
+      if (kind === "broker") { peer?.destroy(); peer = null; }
+    }
+  }
+}
+
+async function connectOnce(roomCode: string): Promise<void> {
   const p = await getPeer();
   await new Promise<void>((resolve, reject) => {
     const c = p.connect(peerIdFor(roomCode), { reliable: true, serialization: "json" });
-    const timer = setTimeout(() => { cleanup(); c.close(); reject(new Error("timeout")); }, 12000);
+    let settled = false;
+    const fail = (why: string) => { if (settled) return; settled = true; cleanup(); c.close(); reject(new Error(why)); };
+    // Slow mobile networks can take a while to find a route.
+    const timer = setTimeout(() => fail("direct"), 15000);
     const onErr = (e: Error & { type?: string }) => {
-      if (e.type === "peer-unavailable") { cleanup(); reject(new Error("no-room")); }
+      if (e.type === "peer-unavailable") fail("no-room");
+      else if (["network", "server-error", "socket-error", "socket-closed"].includes(e.type ?? "")) fail("broker");
     };
     const cleanup = () => { clearTimeout(timer); p.off("error", onErr); };
     p.on("error", onErr);
+    // Fail fast when the browser gives up on every route to the laptop.
+    c.on("iceStateChanged", (state) => { if (state === "failed") fail("direct"); });
     c.on("open", () => {
+      if (settled) return;
+      settled = true;
       cleanup();
       conn = c;
       usePhone.setState({ connected: true });
@@ -94,9 +114,14 @@ function request(req: Request): Promise<Ack<Record<string, unknown>>> {
   });
 }
 
-const friendly = (e: unknown) =>
-  (e as Error)?.message === "no-room" ? "No room with that code. Check the code on the TV."
-    : "Couldn't reach the host. Check that you're online and the code is right.";
+function friendly(e: unknown): string {
+  switch ((e as Error)?.message) {
+    case "no-room": return "No room with that code. Check the code on the TV.";
+    case "broker": return "This phone can't reach the game's connection service. Check it's online (try Wi-Fi), then try again.";
+    case "direct": return "Found the room, but this network blocked the link to the laptop. Join the same Wi-Fi as the laptop and try again.";
+    default: return "Couldn't reach the host. Check that you're online and the code is right.";
+  }
+}
 
 // ---------------------------------------------------------------- public API
 export async function peek(roomCode: string): Promise<Ack<{ openNames: string[] }>> {

@@ -111,6 +111,7 @@ textarea { resize: none; }
 .home-panel { max-height: calc(100dvh - 40px); overflow: auto; padding: 4px; }
 .home-panel h2 { font-size: 1.6rem; }
 .code-input { font-family: var(--head); font-size: 2rem; letter-spacing: 0.3em; text-transform: uppercase; text-align: center; }
+.join-fields { display: flex; flex-direction: column; gap: 14px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip {
   font: 600 1rem var(--body); min-height: 44px; padding: 8px 16px; border-radius: 999px; cursor: pointer;
@@ -337,6 +338,17 @@ textarea { resize: none; }
 
 /* Short landscape phones */
 @media (max-height: 430px) {
+  .home { padding-top: 10px; padding-bottom: 10px; gap: 20px; }
+  .home-panel { max-height: calc(100dvh - 20px); }
+  .home-panel .stack { gap: 8px; }
+  .join-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; align-items: start; }
+  .join-fields .field:has(.chips) { grid-column: 1 / -1; }
+  #code-help { font-size: 0.8rem; }
+  .home .error { font-size: 0.9rem; }
+  .home-panel h2 { font-size: 1.3rem; }
+  .code-input { font-size: 1.5rem; padding: 6px 12px; }
+  .home .field { gap: 4px; }
+  .home .logo { font-size: clamp(2.6rem, 9vw, 4.5rem); }
   .screen { padding-top: 10px; padding-bottom: 10px; }
   .btn.big { min-height: 48px; font-size: 1.15rem; padding: 8px 22px; }
 }
