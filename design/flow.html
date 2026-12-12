@@ -117,7 +117,7 @@ td:first-child{font-weight:600}
 
   <!-- next round loop -->
   <path d="M922,524 C922,580 394,580 394,530" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ah)" opacity=".75"/>
-  <text x="658" y="592" font-size="12" text-anchor="middle" opacity=".75">Next round: new pair, new imposter picked at random</text>
+  <text x="658" y="592" font-size="12" text-anchor="middle" opacity=".75">Next round: new pair, next imposter from the shuffle bag</text>
 </svg>
 </div>
 <figcaption>Only three cells differ for the imposter: the decoy question (dashed red), the reveal (they realise), and Show imposter (their phone turns red). Everything else is identical to the crew, on purpose.</figcaption>
@@ -139,6 +139,7 @@ td:first-child{font-weight:600}
 <div class="notes">
   <div><b>Runs the room</b>Adds names, kicks a stuck phone, opens settings (<span class="key">S</span>). Space moves every step on.</div>
   <div><b>Isn't a player on the laptop</b>The TV is in everyone's view. To play, the host joins on their own phone and is crew or imposter like anyone else.</div>
+  <div><b>Fair turns</b>The imposter comes from a shuffle bag: everyone gets a turn, in random order, before anyone goes again, and nobody is the imposter twice in a row.</div>
   <div><b>Handles hiccups</b><span class="key">F</span> force-reveals if someone won't lock in. <span class="key">K</span> skips the round and deals a new pair. A reload brings the same room back.</div>
 </div>
 </main>

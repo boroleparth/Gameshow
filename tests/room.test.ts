@@ -105,6 +105,64 @@ describe("dealing", () => {
     expect(big.round!.imposters).toHaveLength(2);
   });
 
+  it("shuffle bag: everyone is the imposter once before anyone repeats, never twice in a row", () => {
+    for (let game = 0; game < 200; game++) {
+      const { room, players } = roomWith(8);
+      const picks: string[] = [];
+      for (let r = 0; r < 30; r++) {
+        r ? room.next() : room.start();
+        picks.push(room.round!.imposters[0]);
+        finishRound(room);
+      }
+      // Each block of 8 rounds is everyone exactly once.
+      for (let c = 0; c + 8 <= 24; c += 8) expect(new Set(picks.slice(c, c + 8)).size).toBe(8);
+      for (let i = 1; i < picks.length; i++) expect(picks[i]).not.toBe(picks[i - 1]);
+      const counts = players.map((p) => picks.filter((x) => x === p.id).length);
+      expect(Math.min(...counts)).toBeGreaterThanOrEqual(3);
+      expect(Math.max(...counts)).toBeLessThanOrEqual(4);
+    }
+  });
+
+  it("shuffle bag: a late joiner gets a turn in the current cycle", () => {
+    const { room } = roomWith(4);
+    room.start(); finishRound(room);
+    const late = room.join("Late");
+    const picks: string[] = [];
+    for (let r = 0; r < 4; r++) { room.next(); picks.push(room.round!.imposters[0]); finishRound(room); }
+    expect(picks).toContain(late.id);
+  });
+
+  it("shuffle bag: skip gives the turn back and keeps 'not twice in a row'", () => {
+    const { room } = roomWith(4);
+    room.start(); const first = room.round!.imposters[0]; finishRound(room);
+    room.next();
+    const skipped = room.round!.imposters[0];
+    room.skip();
+    expect(room.round!.imposters[0]).not.toBe(first);
+    // After the skip, the 4-player cycle still covers everyone exactly once.
+    const cycle = [first, room.round!.imposters[0]];
+    finishRound(room);
+    for (let r = 0; r < 2; r++) { room.next(); cycle.push(room.round!.imposters[0]); finishRound(room); }
+    expect(new Set(cycle).size).toBe(4);
+    expect(cycle).toContain(skipped);
+  });
+
+  it("shuffle bag: 2 imposters with 10+ players never repeat back to back", () => {
+    const { room } = roomWith(10);
+    room.updateSettings({ imposters: 2 });
+    let last: string[] = [];
+    const seen = new Set<string>();
+    for (let r = 0; r < 5; r++) {
+      r ? room.next() : room.start();
+      const imps = room.round!.imposters;
+      expect(imps).toHaveLength(2);
+      for (const id of imps) { expect(last).not.toContain(id); seen.add(id); }
+      last = imps;
+      finishRound(room);
+    }
+    expect(seen.size).toBe(10); // 5 rounds x 2 = everyone once
+  });
+
   it("reveal waits for everyone unless forced", () => {
     const { room, players } = roomWith(4);
     room.start();

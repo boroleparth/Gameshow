@@ -31,6 +31,8 @@ There is no game server. The host laptop runs the game in the browser, and each 
 | TV screen, phone screens, join screen | `src/screens/` |
 | Question bank (93 pairs) | `shared/questions.json` |
 
+Choosing the imposter: a shuffle bag. Everyone is the imposter once, in random order, before anyone repeats, and nobody is picked two rounds in a row. A player who joins mid-game is added to the current cycle, and Skip round gives the skipped imposter their turn back.
+
 Keeping the imposter a secret:
 
 - Each phone only ever receives its own question, with no role information, until Show imposter.

@@ -48,14 +48,6 @@ export function makeCode(): string {
 
 export const nameLength = (s: string) => [...new Intl.Segmenter().segment(s)].length;
 
-function shuffle<T>(a: T[]): T[] {
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1);
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
 export function cleanName(raw: unknown): string {
   if (typeof raw !== "string") throw new GameError("Type a name.");
   const name = raw.replace(/\s+/g, " ").trim();
@@ -75,6 +67,9 @@ export interface RoomSnapshot {
   history: RoundSummary[];
   notice?: string;
   used: string[];
+  served?: string[];        // players who have been the imposter in this cycle
+  lastImposters?: string[]; // last round's imposters, never picked twice in a row
+  prevLast?: string[];
 }
 
 export class Room {
@@ -87,6 +82,10 @@ export class Room {
   history: RoundSummary[] = [];
   notice: string | undefined;
   private used = new Set<string>();
+  /** Shuffle bag: who has already been the imposter this cycle. */
+  private served = new Set<string>();
+  private lastImposters: string[] = [];
+  private prevLast: string[] = []; // lastImposters before the current deal, restored by skip()
 
   constructor(code: string, private bank: Pair[], settings?: Partial<Settings>) {
     this.code = code;
@@ -100,6 +99,9 @@ export class Room {
       code: this.code, settings: this.settings, players: this.players, phase: this.phase,
       round: this.round, roundNumber: this.roundNumber, history: this.history, notice: this.notice,
       used: [...this.used],
+      served: [...this.served],
+      lastImposters: this.lastImposters,
+      prevLast: this.prevLast,
     };
   }
 
@@ -113,6 +115,9 @@ export class Room {
     r.history = s.history;
     r.notice = s.notice;
     r.used = new Set(s.used);
+    r.served = new Set(s.served ?? []);
+    r.lastImposters = s.lastImposters ?? [];
+    r.prevLast = s.prevLast ?? [];
     return r;
   }
 
@@ -246,8 +251,37 @@ export class Room {
     const { main, decoy } = this.draw();
     const count = this.settings.imposters === 2 && players.length >= 10 ? 2 : 1;
     const ids = players.map((p) => p.id);
-    this.round = { id: newId(8), n, main, decoy, imposters: shuffle([...ids]).slice(0, count), participants: ids, locked: [] };
+    this.round = { id: newId(8), n, main, decoy, imposters: this.pickImposters(ids, count), participants: ids, locked: [] };
     this.phase = "question";
+  }
+
+  /**
+   * Shuffle bag: everyone is the imposter once, in random order, before anyone
+   * repeats, and nobody is picked two rounds in a row. Players who join
+   * mid-game simply haven't been served yet, so they get a turn this cycle.
+   */
+  private pickImposters(ids: string[], count: number): string[] {
+    this.prevLast = this.lastImposters;
+    const picks: string[] = [];
+    const avoid = new Set(this.lastImposters);
+    const take = (pool: string[]) => {
+      const fresh = pool.filter((id) => !picks.includes(id));
+      const preferred = fresh.filter((id) => !avoid.has(id));
+      const from = preferred.length ? preferred : fresh;
+      if (from.length) picks.push(from[randomInt(from.length)]);
+    };
+    while (picks.length < count) {
+      let left = ids.filter((id) => !this.served.has(id) && !picks.includes(id));
+      if (left.length === 0) {
+        // Cycle done: start a new one (anyone already picked this round stays served).
+        for (const id of ids) if (!picks.includes(id)) this.served.delete(id);
+        left = ids.filter((id) => !picks.includes(id));
+      }
+      take(left);
+      this.served.add(picks[picks.length - 1]);
+    }
+    this.lastImposters = picks;
+    return picks;
   }
 
   start() {
@@ -262,6 +296,10 @@ export class Room {
   skip() {
     this.assertPhase("question");
     this.notice = undefined;
+    // The skipped round doesn't use up anyone's turn as imposter.
+    const prev = this.round!;
+    for (const id of prev.imposters) this.served.delete(id);
+    this.lastImposters = this.prevLast;
     this.deal(this.roundNumber);
   }
 
@@ -312,6 +350,9 @@ export class Room {
     this.roundNumber = 0;
     this.history = [];
     this.used.clear();
+    this.served.clear();
+    this.lastImposters = [];
+    this.prevLast = [];
     this.notice = undefined;
   }
 
