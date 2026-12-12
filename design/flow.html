@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Off Script round flow</title>
+<meta name="claude:search" content="A swimlane flow chart of one round of the party game Off Script, seen from three sides: the host laptop on the TV, a crew player's phone and the imposter's phone. Each step shows what that screen displays and what moves the game on, followed by a table of who knows which question and who the imposter is at each point.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbf7f1,#2a1530);--ink:light-dark(#2a1530,#f6efe6);--muted:light-dark(#6d5a70,#cdbfcf);--card:light-dark(#ffffff,#3a1f42);--line:light-dark(#e3d8e0,#4b2a55);--yellow:#ffd447;--red:#ff4a3d;--redink:light-dark(#c42a1e,#ff7a70)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:28px 18px 48px}
+h1,h2{font-family:Fredoka,system-ui,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,48px)}
+h2{font-size:24px;margin:40px 0 12px}
+.lead{max-width:68ch;color:var(--muted);margin:12px 0 22px}
+.scroll{overflow-x:auto}
+figure{margin:0;background:var(--card);border-radius:18px;padding:14px}
+svg{display:block;width:100%;min-width:900px;height:auto;color:var(--ink);font-family:Inter,system-ui,sans-serif}
+figcaption{color:var(--muted);font-size:14px;margin-top:10px}
+.lanes text{fill:currentColor}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:13px}
+td:first-child{font-weight:600}
+.never{color:var(--redink);font-weight:600}
+.from{font-weight:600}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;margin-top:8px}
+.notes div{background:var(--card);border-radius:14px;padding:14px 16px}
+.notes b{display:block;font-family:Fredoka,system-ui,sans-serif;font-weight:600;font-size:18px;margin-bottom:4px}
+.key{display:inline-block;font:600 13px Inter,sans-serif;border:1.5px solid currentColor;border-radius:6px;padding:0 6px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:9em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8.5em;margin-inline-start:-9em;color:var(--muted);font-weight:400}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<main>
+<h1>One round of Off Script, from three sides</h1>
+<p class="lead">The TV and the crew phones look the same as always. The imposter's phone looks identical too, until two moments: Reveal, when the real question isn't the one they answered, and Show imposter, when their phone turns red. Every step moves on only when the host presses a key on the laptop.</p>
+
+<figure>
+<div class="scroll">
+<svg class="lanes" viewBox="0 0 1200 600" role="img" aria-label="Swimlane flow: host TV, crew phone and imposter phone through lobby, question, locked in, reveal, show imposter and game over. The imposter's phone differs only at the question (decoy, same look), at reveal (realises) and at show imposter (turns red).">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+  </defs>
+
+  <!-- step headers -->
+  <g font-family="Fredoka, sans-serif" font-weight="600" font-size="15" text-anchor="middle">
+    <text x="218" y="34">1 Lobby</text>
+    <text x="394" y="34">2 Question</text>
+    <text x="570" y="34">3 Locked in</text>
+    <text x="746" y="34">4 Reveal</text>
+    <text x="922" y="34">5 Show imposter</text>
+    <text x="1098" y="34">6 Game over</text>
+  </g>
+  <!-- triggers between steps -->
+  <g font-size="11" text-anchor="middle" fill="currentColor" opacity=".75">
+    <text x="306" y="58">Start round</text>
+    <text x="482" y="58">all lock in</text>
+    <text x="658" y="58">Reveal</text>
+    <text x="834" y="58">Show imposter</text>
+    <text x="1010" y="58">End game</text>
+  </g>
+  <g stroke="currentColor" stroke-width="1.5" marker-end="url(#ah)" opacity=".75">
+    <line x1="290" y1="66" x2="322" y2="66"/><line x1="466" y1="66" x2="498" y2="66"/><line x1="642" y1="66" x2="674" y2="66"/><line x1="818" y1="66" x2="850" y2="66"/><line x1="994" y1="66" x2="1026" y2="66"/>
+  </g>
+
+  <!-- lane labels -->
+  <g font-family="Fredoka, sans-serif" font-weight="600" font-size="15">
+    <text x="12" y="140">Host</text><text x="12" y="158" font-family="Inter" font-weight="400" font-size="11" opacity=".75">laptop on the TV</text>
+    <text x="12" y="300">Crew</text><text x="12" y="318" font-family="Inter" font-weight="400" font-size="11" opacity=".75">every other phone</text>
+    <text x="12" y="460">Imposter</text><text x="12" y="478" font-family="Inter" font-weight="400" font-size="11" opacity=".75">1 phone (2 with 10+)</text>
+  </g>
+  <g stroke="currentColor" opacity=".15"><line x1="0" y1="215" x2="1200" y2="215"/><line x1="0" y1="375" x2="1200" y2="375"/></g>
+
+  <!-- cards: 6 columns x 3 lanes; x = 142 + 176*i, w = 152 -->
+  <g fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="1.2">
+    <rect x="142" y="84" width="152" height="118" rx="12"/><rect x="318" y="84" width="152" height="118" rx="12"/><rect x="494" y="84" width="152" height="118" rx="12"/><rect x="670" y="84" width="152" height="118" rx="12"/><rect x="846" y="84" width="152" height="118" rx="12"/><rect x="1022" y="84" width="152" height="118" rx="12"/>
+    <rect x="142" y="244" width="152" height="118" rx="12"/><rect x="318" y="244" width="152" height="118" rx="12"/><rect x="494" y="244" width="152" height="118" rx="12"/><rect x="670" y="244" width="152" height="118" rx="12"/><rect x="846" y="244" width="152" height="118" rx="12"/><rect x="1022" y="244" width="152" height="118" rx="12"/>
+    <rect x="142" y="404" width="152" height="118" rx="12"/><rect x="494" y="404" width="152" height="118" rx="12"/><rect x="1022" y="404" width="152" height="118" rx="12"/>
+  </g>
+  <!-- the three imposter moments -->
+  <rect x="318" y="404" width="152" height="118" rx="12" fill="none" stroke="#ff4a3d" stroke-width="2" stroke-dasharray="6 4"/>
+  <rect x="670" y="404" width="152" height="118" rx="12" fill="none" stroke="#ff4a3d" stroke-width="2"/>
+  <rect x="846" y="404" width="152" height="118" rx="12" fill="#ff4a3d"/>
+  <!-- real question band on reveal cards -->
+  <g fill="#ffd447"><rect x="670" y="84" width="152" height="26" rx="12"/><rect x="670" y="244" width="152" height="26" rx="12"/><rect x="670" y="404" width="152" height="26" rx="12"/></g>
+  <g font-size="11" font-weight="600" fill="#2a1530" text-anchor="middle"><text x="746" y="101">REAL QUESTION</text><text x="746" y="261">REAL QUESTION</text><text x="746" y="421">REAL QUESTION</text></g>
+
+  <g font-size="12" text-anchor="middle">
+    <!-- host -->
+    <text x="218" y="118" font-weight="600">Room code + QR</text><text x="218" y="138">names appear</text><text x="218" y="158">as people join</text><text x="218" y="186" opacity=".75">Space: start</text>
+    <text x="394" y="118" font-weight="600">"Answer on your</text><text x="394" y="134" font-weight="600">phone"</text><text x="394" y="156">who's locked in ✓</text><text x="394" y="186" opacity=".75">F: force · K: skip</text>
+    <text x="570" y="118" font-weight="600">Everyone ✓</text><text x="570" y="138">never what</text><text x="570" y="154">anyone wrote</text><text x="570" y="186" opacity=".75">Space: reveal</text>
+    <text x="746" y="134" font-weight="600">Real question, big</text><text x="746" y="154">room argues,</text><text x="746" y="170">points on three</text><text x="746" y="192" opacity=".75">Space: show imposter</text>
+    <text x="922" y="118" font-weight="600">Imposter's name</text><text x="922" y="138">both questions</text><text x="922" y="158">side by side</text><text x="922" y="186" opacity=".75">Space: next round</text>
+    <text x="1098" y="118" font-weight="600">Every round:</text><text x="1098" y="138">questions and</text><text x="1098" y="154">who was imposter</text><text x="1098" y="186" opacity=".75">Space: new game</text>
+    <!-- crew -->
+    <text x="218" y="280" font-weight="600">Join with code</text><text x="218" y="300">"You're in!"</text><text x="218" y="320">waits for host</text>
+    <text x="394" y="280" font-weight="600">Main question</text><text x="394" y="300">types an answer</text><text x="394" y="320">taps Lock in</text>
+    <text x="570" y="280" font-weight="600">Answer fills</text><text x="570" y="296" font-weight="600">the screen</text><text x="570" y="320">held up to the room</text>
+    <text x="746" y="294" font-weight="600">Same question</text><text x="746" y="314">as theirs, above</text><text x="746" y="330">their answer</text>
+    <text x="922" y="280" font-weight="600">"The imposter</text><text x="922" y="296" font-weight="600">was Meera"</text><text x="922" y="320">+ the decoy question</text>
+    <text x="1098" y="290" font-weight="600">Thanks for playing</text>
+    <!-- imposter -->
+    <text x="218" y="440" font-weight="600">Join with code</text><text x="218" y="460">"You're in!"</text><text x="218" y="480">same as everyone</text>
+    <text x="394" y="440" font-weight="600" fill="#ff4a3d">Decoy question</text><text x="394" y="460">same look, same time</text><text x="394" y="480">doesn't know yet</text><text x="394" y="506" opacity=".75">types, Lock in</text>
+    <text x="570" y="440" font-weight="600">Answer fills</text><text x="570" y="456" font-weight="600">the screen</text><text x="570" y="480">held up like</text><text x="570" y="496">everyone else</text>
+    <text x="746" y="454" font-weight="600">Not the question</text><text x="746" y="470" font-weight="600">they answered</text><text x="746" y="494">now they know:</text><text x="746" y="510">bluff it out</text>
+    <text x="922" y="446" font-weight="600" fill="#ffffff">Phone turns red</text><text x="922" y="470" fill="#ffffff">"You were the</text><text x="922" y="486" fill="#ffffff">imposter"</text><text x="922" y="508" fill="#ffffff">+ their question</text>
+    <text x="1098" y="450" font-weight="600">Thanks for playing</text>
+  </g>
+
+  <!-- next round loop -->
+  <path d="M922,524 C922,580 394,580 394,530" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#ah)" opacity=".75"/>
+  <text x="658" y="592" font-size="12" text-anchor="middle" opacity=".75">Next round: new pair, new imposter picked at random</text>
+</svg>
+</div>
+<figcaption>Only three cells differ for the imposter: the decoy question (dashed red), the reveal (they realise), and Show imposter (their phone turns red). Everything else is identical to the crew, on purpose.</figcaption>
+</figure>
+
+<h2>Who knows what, and when</h2>
+<div class="scroll">
+<table class="stack">
+  <thead><tr><th>Screen</th><th>Main question</th><th>Decoy question</th><th>Who the imposter is</th><th>Anyone else's answer</th></tr></thead>
+  <tbody>
+    <tr><td>Host (TV)</td><td class="from">From Reveal</td><td class="from">From Show imposter</td><td class="from">From Show imposter</td><td class="never">Never</td></tr>
+    <tr><td>Crew phone</td><td class="from">From the deal</td><td class="from">From Show imposter</td><td class="from">From Show imposter</td><td>Only by looking at phones held up</td></tr>
+    <tr><td>Imposter phone</td><td class="from">From Reveal</td><td class="from">From the deal (thinks it's the main one)</td><td class="from">From Show imposter (learns it's them)</td><td>Only by looking at phones held up</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2>What the host does</h2>
+<div class="notes">
+  <div><b>Runs the room</b>Adds names, kicks a stuck phone, opens settings (<span class="key">S</span>). Space moves every step on.</div>
+  <div><b>Isn't a player on the laptop</b>The TV is in everyone's view. To play, the host joins on their own phone and is crew or imposter like anyone else.</div>
+  <div><b>Handles hiccups</b><span class="key">F</span> force-reveals if someone won't lock in. <span class="key">K</span> skips the round and deals a new pair. A reload brings the same room back.</div>
+</div>
+</main>
+</body>
+</html>
