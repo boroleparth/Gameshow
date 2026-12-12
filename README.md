@@ -7,7 +7,7 @@ A party game that runs in the browser. A laptop connected to the TV hosts the ro
 - 4 to 20 players, one phone each, built around groups of 8 or 9.
 - The host laptop shows the room code, QR code and every reveal on the TV. Space moves the game on.
 - Phones play in landscape and can install the app (Android: Install button; iPhone: Share, then Add to Home Screen).
-- No accounts and no server. Voting and points are built in. 93 question pairs ship with it.
+- No accounts and no server. Voting and points are built in. 57 question pairs ship with it.
 
 ## How to play
 
@@ -29,7 +29,7 @@ There is no game server. The host laptop runs the game in the browser, and each 
 | Host engine: phone requests, sending each phone its own view | `shared/engine.ts` |
 | Laptop and phone networking (PeerJS) | `src/net/` |
 | TV screen, phone screens, join screen | `src/screens/` |
-| Question bank (93 pairs) | `shared/questions.json` |
+| Question bank (57 pairs) | `shared/questions.json` |
 
 Voting and points: once a player locks in, they can swipe between their answer and a vote page, and change their vote until Show imposter. A vote for the imposter earns 1 point; voting for yourself earns nothing. An imposter nobody else voted for earns 1 point. The TV shows how many have voted, then every vote at Show imposter. Points stack across games in the room (press P for the scoreboard) until the host resets them or closes the room.
 
