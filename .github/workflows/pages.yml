@@ -16,7 +16,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Deploys the relay (relay/) to Cloudflare so players on any network can
+  # connect. Skipped, and the site builds without the relay, until the
+  # CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets are set.
+  relay:
+    runs-on: ubuntu-latest
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare secrets not set: building without the relay."
+            exit 0
+          fi
+          npm ci
+          cd relay
+          npx wrangler deploy | tee deploy.log
+          url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          if [ -z "$url" ]; then echo "Could not find the relay address in the deploy output."; exit 1; fi
+          echo "url=wss://${url#https://}" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: relay
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,6 +58,8 @@ jobs:
       - run: npm test
       - run: npm run build:pages
         env:
+          # Every device connects through the Cloudflare relay when it is deployed.
+          VITE_RELAY_URL: ${{ needs.relay.outputs.url }}
           # Optional relay for networks where phones can't link to the laptop
           # directly. Set these in Settings > Secrets and variables > Actions.
           VITE_TURN_URLS: ${{ secrets.TURN_URLS }}

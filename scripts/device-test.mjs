@@ -51,7 +51,7 @@ try {
   if (RELAY) await start("npx", ["wrangler", "dev", "--ip", "127.0.0.1", "--port", "8787"], "Ready on", new URL("../relay/", import.meta.url).pathname);
   else await start("npx", ["peerjs", "--port", "9000", "--host", "127.0.0.1"], "Started PeerServer");
   await start("npx", ["vite", "preview", "--outDir", "dist-test", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], "4173");
-  const URL = "http://127.0.0.1:4173/Gameshow/";
+  const APP = "http://127.0.0.1:4173/Gameshow/";
 
   // Let WebRTC use plain local addresses between the test browsers.
   const browser = await chromium.launch({
@@ -70,7 +70,7 @@ try {
   const tvCtx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
   const tv = await tvCtx.newPage();
   watch(tv, "TV");
-  await tv.goto(URL);
+  await tv.goto(APP);
   await tv.getByRole("button", { name: "Host on this screen" }).click();
   await tv.waitForSelector(".tv-code");
   await tv.waitForFunction(() => !document.querySelector(".tv-status"), null, { timeout: 15000 });
@@ -87,7 +87,7 @@ try {
     const ctx = await browser.newContext({ ...devices[device] });
     const page = await ctx.newPage();
     watch(page, device);
-    await page.goto(`${URL}?room=${code}`);
+    await page.goto(`${APP}?room=${code}`);
     if (name === "Ananya") {
       await page.getByRole("button", { name: "Ananya" }).click({ timeout: 15000 });
     } else {
@@ -235,7 +235,7 @@ try {
   for (const [w, h] of [[1366, 768], [1280, 720], [1440, 900], [3840, 2160]]) {
     const c = await browser.newContext({ viewport: { width: w, height: h } });
     const pg = await c.newPage();
-    await pg.goto(URL);
+    await pg.goto(APP);
     await pg.getByRole("button", { name: "Host on this screen" }).click();
     await pg.waitForSelector(".tv-code");
     const over = await pg.evaluate(() => document.documentElement.scrollHeight > innerHeight + 1 || document.documentElement.scrollWidth > innerWidth + 1);
@@ -247,7 +247,7 @@ try {
   // Portrait phone: ask to turn sideways.
   const pc = await browser.newContext({ ...devices["Pixel 7"] });
   const pp = await pc.newPage();
-  await pp.goto(URL);
+  await pp.goto(APP);
   check(await pp.isVisible(".rotate-overlay"), "portrait phone shows 'Turn your phone sideways'");
   await pp.screenshot({ path: `${OUT}phone-portrait.png` });
 
