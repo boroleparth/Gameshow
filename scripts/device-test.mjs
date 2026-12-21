@@ -43,6 +43,13 @@ const start = (cmd, args, ready, cwd) => new Promise((res, rej) => {
   p.stderr.on("data", on);
 });
 
+// From the hub: pick Off Script, choose One TV, host on this screen.
+const hostOnTv = async (page) => {
+  await page.locator("button.game-card").first().click();
+  await page.getByRole("radio", { name: /One TV/ }).click();
+  await page.getByRole("button", { name: "Host on this screen" }).click();
+};
+
 let failures = 0;
 const check = (ok, msg) => { console.log(`${ok ? "PASS" : "FAIL"}  ${msg}`); if (!ok) failures++; };
 const errors = [];
@@ -71,7 +78,7 @@ try {
   const tv = await tvCtx.newPage();
   watch(tv, "TV");
   await tv.goto(APP);
-  await tv.getByRole("button", { name: "Host on this screen" }).click();
+  await hostOnTv(tv);
   await tv.waitForSelector(".tv-code");
   await tv.waitForFunction(() => !document.querySelector(".tv-status"), null, { timeout: 15000 });
   const code = (await tv.textContent(".tv-code")).trim();
@@ -236,7 +243,7 @@ try {
     const c = await browser.newContext({ viewport: { width: w, height: h } });
     const pg = await c.newPage();
     await pg.goto(APP);
-    await pg.getByRole("button", { name: "Host on this screen" }).click();
+    await hostOnTv(pg);
     await pg.waitForSelector(".tv-code");
     const over = await pg.evaluate(() => document.documentElement.scrollHeight > innerHeight + 1 || document.documentElement.scrollWidth > innerWidth + 1);
     check(!over, `TV lobby fits ${w}x${h}`);

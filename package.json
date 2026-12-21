@@ -1,8 +1,8 @@
 {
-  "name": "off-script",
+  "name": "gameshow",
   "private": true,
   "version": "1.0.0",
-  "description": "Off Script: a party game where every phone gets a weird question and a secret imposter gets a slightly different one.",
+  "description": "Gameshow: a hub of party games for friends, played online or around one TV. Off Script is the first game.",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,12 +16,14 @@
     "test:relay": "VITE_RELAY_URL=ws://127.0.0.1:8787 BASE=/Gameshow/ vite build --outDir dist-test --emptyOutDir && RELAY=1 node scripts/device-test.mjs",
     "relay:dev": "cd relay && wrangler dev",
     "relay:deploy": "cd relay && wrangler deploy",
-    "test:update": "node scripts/update-test.mjs"
+    "test:update": "node scripts/update-test.mjs",
+    "test:online": "VITE_PEER_HOST=127.0.0.1 VITE_PEER_PORT=9000 VITE_PEER_SECURE=false BASE=/Gameshow/ vite build --outDir dist-test --emptyOutDir && node scripts/online-test.mjs",
+    "test:online:relay": "VITE_RELAY_URL=ws://127.0.0.1:8787 BASE=/Gameshow/ vite build --outDir dist-test --emptyOutDir && RELAY=1 node scripts/online-test.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261210.1",
     "@fontsource/fredoka": "^5.3.1",
-    "@fontsource/inter": "^5.3.1",
+    "@fontsource/nunito": "^5.3.1",
     "@types/node": "^26.6.12",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.3",

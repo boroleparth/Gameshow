@@ -1,22 +1,35 @@
 import { useMode, setMode } from "./mode";
 import { usePhone, leave } from "./net/phone";
+import { useHost } from "./net/host";
 import { Home } from "./screens/Home";
 import { HostScreen } from "./screens/HostScreen";
 import { PlayerScreen } from "./screens/PlayerScreen";
+import { OnlineGame } from "./games/offscript/Online";
 import { RotateOverlay } from "./components/RotateOverlay";
 import { useUpdate } from "./update";
 
 export function App() {
   const { mode } = useMode();
   const { state, resuming, connected } = usePhone();
+  const host = useHost();
   const { updating } = useUpdate();
   const banner = updating && <div className="offline updating" role="status">Updating to the latest version…</div>;
 
-  if (mode === "host") return <>{banner}<HostScreen /></>;
+  // TV mode: this screen is the shared TV, and players use their phones.
+  if (mode === "host" && host.view?.mode !== "online") return <>{banner}<HostScreen /></>;
 
   let body;
-  if (mode === "phone" && state) body = <PlayerScreen me={state.me} code={state.code} sound={state.sound} />;
-  else if (mode === "phone" && resuming) {
+  if (mode === "host") {
+    // Online: the host plays on this device too, with the controls on screen.
+    const status = host.status === "ready" ? null : host.status === "starting" ? "Connecting…" : host.error ?? "Reconnecting…";
+    body = state?.table
+      ? <OnlineGame state={state} host={host.view} status={status} />
+      : <div className="screen waiting"><h1>Opening the room…</h1>{host.error && <p className="error">{host.error}</p>}</div>;
+  } else if (mode === "phone" && state) {
+    body = state.table
+      ? <OnlineGame state={state} status={connected || updating ? null : "Reconnecting…"} />
+      : <PlayerScreen me={state.me} code={state.code} sound={state.sound} />;
+  } else if (mode === "phone" && resuming) {
     body = (
       <div className="screen waiting">
         <h1>Rejoining…</h1>
@@ -29,7 +42,7 @@ export function App() {
   return (
     <>
       {banner}
-      {mode === "phone" && state && !connected && !updating && <div className="offline" role="status">Reconnecting…</div>}
+      {mode === "phone" && state && !state.table && !connected && !updating && <div className="offline" role="status">Reconnecting…</div>}
       {body}
       <RotateOverlay />
     </>

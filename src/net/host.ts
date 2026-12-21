@@ -1,17 +1,19 @@
 // Runs the room on the host laptop. Phones connect to it directly.
 import { create } from "zustand";
 import type { DataConnection } from "peerjs";
-import type { HostAction, HostView, QuestionBank, Settings } from "../../shared/types";
+import type { HostAction, HostView, PlayMode, QuestionBank, Settings } from "../../shared/types";
 import { peerIdFor } from "../../shared/types";
 import { Room, makeCode, newId, type RoomSnapshot } from "../../shared/room";
 import { HostEngine } from "../../shared/engine";
 import bankJson from "../../shared/questions.json";
 import { newPeer, type Peer } from "./peer";
 import { RelayHost, relayEnabled } from "./relay";
+import { attachLocal, joinLocal, leave as leaveSeat } from "./phone";
 
 const bank = (bankJson as QuestionBank).pairs;
 const ROOM_KEY = "offscript.hostRoom";
 const SETTINGS_KEY = "offscript.settings";
+const HOST_NAME_KEY = "offscript.hostName";
 
 export type HostStatus = "starting" | "ready" | "reconnecting" | "offline";
 
@@ -39,21 +41,49 @@ function save(snap: RoomSnapshot) {
   } catch { /* storage blocked */ }
 }
 
-/** Open a new room, or bring back the saved one after a reload. */
-export function startHost(resume: boolean) {
+/**
+ * Open a new room, or bring back the saved one after a reload. An online room
+ * also seats the host as a player on this device, under hostName.
+ */
+export function startHost(resume: boolean, opts: { mode?: PlayMode; hostName?: string } = {}) {
   if (engine) return;
   let room: Room;
   const saved = resume ? localStorage.getItem(ROOM_KEY) : null;
+  const fresh = () => new Room(makeCode(), bank, savedSettings(), opts.mode ?? "tv");
   if (saved) {
-    try { room = Room.restore(JSON.parse(saved), bank); } catch { room = new Room(makeCode(), bank, savedSettings()); }
+    try { room = Room.restore(JSON.parse(saved), bank); } catch { room = fresh(); }
   } else {
-    room = new Room(makeCode(), bank, savedSettings());
+    room = fresh();
   }
-  engine = new HostEngine(room, bank, (view, snap) => { useHost.setState({ view }); save(snap); }, __APP_VERSION__);
+  if (opts.hostName) localStorage.setItem(HOST_NAME_KEY, opts.hostName);
+  engine = newEngine(room);
   useHost.setState({ view: engine.view(), status: "starting", error: null });
   save(room.snapshot());
   if (relayEnabled) registerRelay(!!saved);
   else register(!!saved, 0);
+  if (room.mode === "online") seatHost();
+}
+
+/** Online rooms: the host plays on this device, through an in-tab link to the room. */
+function seatHost() {
+  const e = engine!;
+  let toPhone: (d: unknown) => void = () => {};
+  // Copy each message, as the network would, and deliver it after the current step.
+  e.open({ id: "local", send: (m) => { const c = JSON.parse(JSON.stringify(m)); queueMicrotask(() => toPhone(c)); }, close: () => {} });
+  attachLocal(e.room.code, {
+    open: true,
+    send: (m) => { const c = JSON.parse(JSON.stringify(m)); queueMicrotask(() => engine === e && e.message("local", c)); },
+    close: () => {},
+    onData: (cb) => { toPhone = cb; },
+    onClose: () => {},
+  });
+  const name = localStorage.getItem(HOST_NAME_KEY) ?? "Host";
+  joinLocal(e.room.code, name).then((r) => {
+    if (engine !== e) return;
+    if (!r.ok) return useHost.setState({ error: r.error });
+    const me = e.room.players.find((p) => p.token && p.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+    if (me && e.room.hostId !== me.id) { e.room.hostId = me.id; e.broadcast(); }
+  });
 }
 
 /** A secret that proves to the relay this is the same laptop after a reload. */
@@ -79,7 +109,8 @@ function registerRelay(restoring: boolean) {
       if (engine !== e) return;
       if (!restoring && e.room.phase === "lobby" && e.room.players.length === 0) {
         // Code in use by another laptop: pick a fresh one.
-        engine = newEngine(new Room(makeCode(), bank, e.room.settings));
+        engine = newEngine(new Room(makeCode(), bank, e.room.settings, e.room.mode));
+        if (e.room.mode === "online") seatHost();
         useHost.setState({ view: engine.view() });
         save(engine.room.snapshot());
         return registerRelay(false);
@@ -108,7 +139,8 @@ function register(restoring: boolean, attempt: number) {
     if (err.type === "unavailable-id") {
       if (!restoring && e.room.phase === "lobby" && e.room.players.length === 0) {
         // Code taken by another room somewhere: pick a fresh one.
-        engine = new HostEngine(new Room(makeCode(), bank, e.room.settings), bank, (view, snap) => { useHost.setState({ view }); save(snap); }, __APP_VERSION__);
+        engine = newEngine(new Room(makeCode(), bank, e.room.settings, e.room.mode));
+        if (e.room.mode === "online") seatHost();
         useHost.setState({ view: engine.view() });
         return register(false, 0);
       }
@@ -150,6 +182,7 @@ export function closeRoom() {
   engine = null;
   setTimeout(() => { peer?.destroy(); peer = null; relay?.stop(); relay = null; }, 300);
   localStorage.removeItem(ROOM_KEY);
+  leaveSeat();
   useHost.setState({ view: null, status: "starting", error: null });
 }
 

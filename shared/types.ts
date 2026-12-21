@@ -64,6 +64,10 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export type Phase = "lobby" | "question" | "reveal" | "imposter" | "gameover";
 
+/** "tv": one laptop on a TV hosts, phones are private screens, people argue in the room.
+ *  "online": friends in different places; every device shows the shared table and its own private part. */
+export type PlayMode = "tv" | "online";
+
 /** What a player phone may know. Built per player on the server. */
 export type PlayerView =
   | { kind: "lobby"; name: string }
@@ -127,6 +131,7 @@ export interface RoundSummary {
 /** What the host device may know. Never contains answers, and never the imposter before Show imposter. */
 export interface HostView {
   code: string;
+  mode: PlayMode;
   phase: Phase;
   settings: Settings;
   players: HostPlayer[];
@@ -152,6 +157,24 @@ export interface PlayerState {
   sound: boolean;
   me: PlayerView;
   v?: string; // the laptop's app version: phones on an older one update themselves
+  table?: TableView; // online rooms only: the shared screen everyone sees
+}
+
+/** Online rooms: what every player sees on the shared side of their screen. Never holds the imposter before Show imposter. */
+export interface TableView {
+  phase: Phase;
+  roundNumber: number;
+  rounds: number | null;
+  hostId: string | null;
+  players: { id: string; name: string; connected: boolean; inRound: boolean; locked: boolean; voted: boolean; score: number; delta: number }[];
+  votedCount: number;
+  main?: string;                                              // from Reveal on
+  answers?: { id: string; name: string; answer: string | null }[]; // from Reveal on
+  imposterNames?: string[];                                   // from Show imposter on
+  decoy?: string;                                             // from Show imposter on
+  votes?: VoteLine[];                                         // from Show imposter on
+  history?: RoundSummary[];                                   // at game over
+  notice?: string;
 }
 
 export type Ack<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -162,7 +185,7 @@ export type Request =
   | { type: "peek" }
   | { type: "join"; name: string }
   | { type: "resume"; playerId: string; token: string }
-  | { type: "lock"; roundId: string }
+  | { type: "lock"; roundId: string; answer?: string } // online rooms send the answer, shown to everyone at Reveal
   | { type: "vote"; roundId: string; target: string }
   | { type: "leave" };
 

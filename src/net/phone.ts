@@ -112,8 +112,33 @@ function handle(m: ToPhone) {
   else if (m.t === "ended" || m.t === "kicked") leave(m.reason);
 }
 
+let local = false;
+
+/**
+ * Online rooms: the device that hosts also plays. Its seat talks to the room
+ * in the same browser tab, through this link instead of the network.
+ */
+export function attachLocal(roomCode: string, link: PhoneLink) {
+  conn?.close();
+  local = true;
+  conn = link;
+  code = roomCode;
+  usePhone.setState({ connected: true });
+  link.onData((d) => handle(d as ToPhone));
+}
+
+/** Join (or rejoin after a reload) the hosting device's own seat. */
+export async function joinLocal(roomCode: string, name: string): Promise<Ack> {
+  const seat = loadSeat();
+  if (seat && seat.code === roomCode) {
+    const r = await request({ type: "resume", playerId: seat.playerId, token: seat.token });
+    if (r.ok) return r;
+  }
+  return join(roomCode, name);
+}
+
 function lost(c: PhoneLink) {
-  if (conn !== c) return;
+  if (conn !== c || local) return;
   conn = null;
   usePhone.setState({ connected: false });
   for (const [id, cb] of pending) { cb({ ok: false, error: "Lost the connection." }); pending.delete(id); }
@@ -153,11 +178,12 @@ export async function join(roomCode: string, name: string): Promise<Ack> {
   return r;
 }
 
-export function lock(roundId: string) { return request({ type: "lock", roundId }); }
+export function lock(roundId: string, answer?: string) { return request({ type: "lock", roundId, ...(answer !== undefined ? { answer } : {}) }); }
 export function vote(roundId: string, target: string) { return request({ type: "vote", roundId, target }); }
 
 export function leave(message?: string) {
   clearSeat();
+  local = false;
   if (retryTimer) clearTimeout(retryTimer);
   conn?.close();
   conn = null;

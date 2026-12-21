@@ -61,7 +61,7 @@ export class HostEngine {
         }
         case "lock":
           if (!b.playerId) throw new GameError("Join the room first.");
-          this.room.lock(b.playerId, String(r.roundId));
+          this.room.lock(b.playerId, String(r.roundId), r.answer);
           reply({ ok: true });
           break;
         case "vote":
@@ -155,10 +155,11 @@ export class HostEngine {
    */
   broadcast() {
     const sound = this.room.settings.sound;
+    const table = this.room.mode === "online" ? this.room.tableView() : undefined;
     for (const b of this.links.values()) {
       if (!b.playerId) continue;
       const me = this.room.playerView(b.playerId);
-      if (me) b.link.send({ t: "state", state: { code: this.room.code, playerId: b.playerId, sound, me, v: this.appVersion } });
+      if (me) b.link.send({ t: "state", state: { code: this.room.code, playerId: b.playerId, sound, me, v: this.appVersion, ...(table ? { table } : {}) } });
     }
     this.onChange(this.view(), this.room.snapshot());
   }

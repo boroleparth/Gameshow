@@ -23,7 +23,8 @@ export function initMode() {
     const m = useMode.getState().mode;
     if (m === "host") {
       const phase = useHost.getState().view?.phase;
-      return !phase || phase === "lobby" || phase === "imposter" || phase === "gameover";
+      const me = usePhone.getState().state?.me; // online: the host is typing an answer too
+      return (!phase || phase === "lobby" || phase === "imposter" || phase === "gameover") && !(me?.kind === "question" && !me.locked);
     }
     const me = usePhone.getState().state?.me;
     return !(me?.kind === "question" && !me.locked);
