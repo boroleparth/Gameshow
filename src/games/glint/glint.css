@@ -228,3 +228,35 @@ span.gl-held-chip { cursor: default; color: var(--gl-gold); }
 }
 @media (prefers-reduced-motion: reduce) { .gl-card { transition: none; } }
 .gl-last .gl-gem, .gl-dialog p .gl-gem, .gl-act-hint .gl-gem, .gl-dialog-btns .gl-gem { vertical-align: -0.3em; }
+
+/* Gems and stalls together: in hand, the stall square, and the total underneath. */
+.gl-tallies { display: flex; gap: 6px; flex-wrap: nowrap; }
+.gl-tally { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 4px 2px; border-radius: 8px; background: rgba(11, 13, 24, 0.45); min-width: 0; }
+.gl-tally.dim { opacity: 0.4; }
+.gl-tally-top { display: inline-flex; align-items: center; gap: 3px; }
+.gl-tally-hand { display: inline-flex; align-items: center; gap: 1px; font: 700 0.85rem/1 var(--gl-serif); }
+.gl-tally .gl-stall { width: 18px; height: 20px; font-size: 0.72rem; }
+.gl-tally-nostall { width: 18px; }
+.gl-tally-sum { font: 800 0.72rem/1.1 var(--body); letter-spacing: 0.02em; }
+.gl-tally.big { padding: 5px 8px 4px; gap: 3px; border-radius: 10px; }
+.gl-tally.big .gl-tally-hand { font-size: 1.15rem; gap: 3px; }
+.gl-tally.big .gl-stall { width: 26px; height: 32px; font-size: 1rem; box-shadow: 0 3px 6px rgba(0, 0, 0, 0.4); }
+.gl-tally.big .gl-tally-nostall { width: 26px; }
+.gl-tally.big .gl-tally-sum { font-size: 0.9rem; }
+.gl-stall-key { display: inline-block; width: 0.8em; height: 0.95em; vertical-align: -0.15em; border-radius: 2px; background: linear-gradient(#8cc0ff, #2462cc); border: 1px solid var(--gl-ink); }
+.gl.compact .gl-tallies { gap: 3px; }
+.gl.compact .gl-tally { padding: 2px 3px 1px; }
+.gl.compact .gl-tally-hand { font-size: 0.75rem; }
+.gl.compact .gl-tally .gl-stall { width: 15px; height: 17px; font-size: 0.62rem; }
+.gl.compact .gl-tally-nostall { width: 15px; }
+.gl.compact .gl-tally-sum { font-size: 0.62rem; }
+
+/* Flying cards and gems, and new cards flipping onto the table. */
+.gl-fly { position: fixed; z-index: 60; pointer-events: none; margin: 0; will-change: transform; filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.55)); }
+.gl-fly.gl-card { box-shadow: 0 0 0 2px var(--gl-gold); }
+.gl-fly > svg { display: block; width: 100%; height: 100%; }
+.gl-flip-in > .gl-card-face { animation: gl-flip 0.5s 0.35s cubic-bezier(.3,.7,.4,1) both; transform-origin: 50% 50%; backface-visibility: hidden; }
+.gl-flip-in::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(45deg, #232846 0 0.6em, #1d2140 0.6em 1.2em); animation: gl-back 0.5s 0.35s both; }
+@keyframes gl-flip { from { transform: perspective(500px) rotateY(-180deg); opacity: 0; } 49% { opacity: 0; } 50% { opacity: 1; } to { transform: perspective(500px) rotateY(0); opacity: 1; } }
+@keyframes gl-back { from { transform: perspective(500px) rotateY(0); opacity: 1; } 49% { opacity: 1; } 50%, to { transform: perspective(500px) rotateY(180deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .gl-flip-in > .gl-card-face, .gl-flip-in::before { animation: none; } .gl-flip-in::before { display: none; } }

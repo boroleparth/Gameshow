@@ -1,7 +1,7 @@
 // Glint's rules. Runs on the host device; every other device only sees views.
 import { GameError, cleanName, newId, randomInt } from "../room";
 import { CARDS, COLOURS, GEMS, PATRONS, cardById, patronById, type Card, type Colour, type Cost, type Gem, type Tier } from "./cards";
-import type { GlintView, LogLine, PublicCard, SeatView } from "./types";
+import type { BuyEvent, GlintView, LogLine, PublicCard, SeatView } from "./types";
 
 export const MIN_SEATS = 2;
 export const MAX_SEATS = 4;
@@ -108,6 +108,7 @@ export class GlintRoom {
   log: LogLine[] = [];
   winners: string[] = [];
   seq = 0;
+  lastBuy: BuyEvent | null = null; // not saved: only for animations
 
   constructor(code: string, private rng: Rng = randomInt) { this.code = code; }
 
@@ -156,6 +157,7 @@ export class GlintRoom {
       this.decks[t] = deck;
     }
     this.patrons = shuffle(PATRONS.map((p) => p.id), this.rng).slice(0, n + 1);
+    this.lastBuy = null;
     this.turn = 0;
     this.round = 1;
     this.pending = null;
@@ -236,6 +238,8 @@ export class GlintRoom {
     if (!pay) throw new GameError("You can't afford that stall yet.");
     for (const g of GEMS) { me.gems[g] -= pay[g]; this.bank[g] += pay[g]; }
     me.cards.push(id);
+    const slot = fromMarket !== null ? this.market[fromMarket].indexOf(id) : heldAt;
+    this.lastBuy = { seq: this.seq + 1, who: me.id, card: { ...card }, from: fromMarket !== null ? "market" : "held", tier: card.tier, slot, pay: { ...pay } };
     if (fromMarket !== null) this.refill(fromMarket, id);
     else me.held.splice(heldAt, 1);
     const fame = card.fame ? ` (+${card.fame} fame)` : "";
@@ -348,6 +352,7 @@ export class GlintRoom {
 
   /** Host: back to the lobby with the same seats, for another game. */
   newGame() {
+    this.lastBuy = null;
     this.phase = "lobby";
     this.pending = null;
     this.lastRound = false;
@@ -397,6 +402,7 @@ export class GlintRoom {
       log: this.log.slice(-8),
       winners: this.winners,
       canPass: this.phase === "play" && !!this.current && this.current.id === forId && !this.pending && !this.canAct(this.current),
+      lastBuy: this.lastBuy,
     };
   }
 

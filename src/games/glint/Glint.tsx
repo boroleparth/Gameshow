@@ -1,8 +1,8 @@
 // Glint played online: everyone sees the whole table on their own screen and
 // plays on their turn. The host plays too, with a few extra buttons.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PlayerState } from "../../../shared/types";
-import type { GlintView, SeatView } from "../../../shared/glint/types";
+import type { BuyEvent, GlintView, SeatView } from "../../../shared/glint/types";
 import { COLOURS, GEMS, type Card, type Colour, type Gem, type Tier } from "../../../shared/glint/cards";
 import { glintHost, glintMove, leave } from "../../net/phone";
 import { closeRoom } from "../../net/host";
@@ -10,7 +10,7 @@ import { setMode } from "../../mode";
 import { useWakeLock } from "../../device";
 import { Avatar } from "../../components/Avatar";
 import { Copy } from "../../components/Icons";
-import { CardBack, CardFace, GEM_NAME, GemIcon, NUMERAL, PatronTile, Stall, TIER_NAME, cardLabel, costList } from "./art";
+import { CardBack, CardFace, GEM_NAME, GemIcon, NUMERAL, PatronTile, Stall, TIER_NAME, TONE, cardLabel } from "./art";
 import "@fontsource/cinzel/600.css";
 import "@fontsource/cinzel/700.css";
 import "./glint.css";
@@ -56,6 +56,85 @@ function useCompact() {
   const [on, setOn] = useState(() => matchMedia(q).matches);
   useEffect(() => { const m = matchMedia(q); const f = () => setOn(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
   return on;
+}
+
+/**
+ * One colour of a player's wealth: gems in hand, then the stall square, then the
+ * total underneath (what they can spend on that colour).
+ */
+function Tally({ who, g, hand, stall, big }: { who: string; g: Gem; hand: number; stall: number; big?: boolean }) {
+  const total = hand + stall;
+  return (
+    <span className={`gl-tally ${big ? "big" : ""} ${total ? "" : "dim"}`} aria-label={`${GEM_NAME[g]}: ${hand} in hand${g === "moon" ? "" : `, ${stall} from stalls, ${total} in all`}`}>
+      <span className="gl-tally-top">
+        <span className="gl-tally-hand" data-hand={`${who}-${g}`}><GemIcon g={g} size={big ? "1.7em" : "1.25em"} /><b>{hand}</b></span>
+        {g === "moon" ? <span className="gl-tally-nostall" /> : <span data-stall={`${who}-${g}`}><Stall c={g} n={stall} dim={!stall} /></span>}
+      </span>
+      <span className="gl-tally-sum" style={{ color: TONE[g].light }}>{g === "moon" ? "wild" : `= ${total}`}</span>
+    </span>
+  );
+}
+const Tallies = ({ p, big }: { p: SeatView; big?: boolean }) => (
+  <span className="gl-tallies">{GEMS.map((g) => <Tally key={g} who={p.id} g={g} hand={p.gems[g]} stall={g === "moon" ? 0 : p.bonus[g]} big={big} />)}</span>
+);
+
+// ---------------------------------------------------------------- flying cards and gems
+type Fly = { id: number; from: DOMRect; to: DOMRect; delay: number; card?: Card; gem?: Gem };
+let flyId = 0;
+
+/** The on-screen box of the first visible match, looking in your own panel first. */
+function rectOf(...sels: string[]): DOMRect | null {
+  for (const sel of sels) {
+    for (const el of document.querySelectorAll(sel)) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) return r;
+    }
+  }
+  return null;
+}
+const centred = (r: DOMRect, w: number, h: number) => new DOMRect(r.left + r.width / 2 - w / 2, r.top + r.height / 2 - h / 2, w, h);
+
+function buyFlights(b: BuyEvent, mine: boolean): Fly[] {
+  const tabPlayers = ".gl-tabs [role=tab]:nth-child(3)", tabBank = ".gl-tabs [role=tab]:nth-child(1)";
+  const own = mine ? ".gl-mine " : ".gl-players ";
+  const from = b.from === "market"
+    ? rectOf(`[data-slot="${b.tier}-${b.slot}"]`)
+    : rectOf(`${own}[data-held="${b.who}"] .gl-card`, `${own}[data-held="${b.who}"]`, `[data-held="${b.who}"]`, `[data-seat="${b.who}"]`, tabPlayers);
+  const to = rectOf(`${own}[data-stall="${b.who}-${b.card.bonus}"]`, `[data-stall="${b.who}-${b.card.bonus}"]`, tabPlayers);
+  const out: Fly[] = [];
+  if (from && to) out.push({ id: ++flyId, from, to, delay: 0, card: b.card });
+  let i = 0;
+  for (const g of GEMS) {
+    const src = rectOf(`${own}[data-hand="${b.who}-${g}"]`, `[data-hand="${b.who}-${g}"]`, tabPlayers);
+    const dst = rectOf(`[data-bank="${g}"]`, tabBank);
+    for (let k = 0; k < Math.min(b.pay[g], 4) && src && dst; k++, i++) {
+      out.push({ id: ++flyId, from: centred(src, 30, 30), to: centred(dst, 30, 30), delay: 120 + i * 70, gem: g });
+    }
+  }
+  return out;
+}
+
+function Flyer({ f, done }: { f: Fly; done: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const dx = f.to.left + f.to.width / 2 - (f.from.left + f.from.width / 2);
+    const dy = f.to.top + f.to.height / 2 - (f.from.top + f.from.height / 2);
+    const s = f.card ? Math.max(0.15, Math.min(f.to.width / f.from.width, f.to.height / f.from.height)) : 1;
+    const lift = f.card ? -Math.min(80, Math.abs(dy) * 0.3 + 30) : -40;
+    const a = el.animate([
+      { transform: "translate(0, 0) scale(1) rotate(0)", opacity: 1 },
+      { transform: `translate(${dx * 0.5}px, ${dy * 0.5 + lift}px) scale(${f.card ? 1.08 : 1.15}) rotate(${f.card ? -6 : 0}deg)`, opacity: 1, offset: 0.45 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${s}) rotate(0)`, opacity: f.card ? 0.4 : 0.2 },
+    ], { duration: f.card ? 720 : 560, delay: f.delay, easing: "cubic-bezier(.45,0,.25,1)", fill: "both" });
+    a.onfinish = done;
+    a.oncancel = done;
+    return () => a.cancel();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const box = { left: f.from.left, top: f.from.top, width: f.from.width, height: f.from.height };
+  return f.card
+    ? <div ref={ref} className="gl-fly gl-card" style={{ ...box, ["--cw" as string]: `${f.from.width}px` }} aria-hidden="true"><CardFace card={f.card} /></div>
+    : <div ref={ref} className="gl-fly" style={box} aria-hidden="true"><GemIcon g={f.gem!} size="100%" /></div>;
 }
 
 type Picked = { card: Card; from: "market" | "mine" | "other" } | { tier: Tier } | null;
@@ -163,6 +242,18 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
   const [showResults, setShowResults] = useState(true);
   const [tab, setTab] = useState<"bank" | "patrons" | "players">("bank");
   const [menu, setMenu] = useState(false);
+  const [flies, setFlies] = useState<Fly[]>([]);
+  const seenBuy = useRef(v.lastBuy?.seq ?? 0);
+
+  // Someone opened a stall: fly the card to their stalls and the gems they paid back to the bank.
+  useLayoutEffect(() => {
+    const b = v.lastBuy;
+    if (!b || b.seq <= seenBuy.current) return;
+    seenBuy.current = b.seq;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const add = buyFlights(b, b.who === v.you);
+    if (add.length) setFlies((f) => [...f, ...add]);
+  }, [v.lastBuy?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { setSel([]); setPicked(null); clear(); }, [v.turn, v.phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -194,7 +285,7 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
         const n = v.bank[g];
         const on = sel.filter((x) => x === g).length;
         return (
-          <button key={g} className={`gl-bank-gem ${on ? "on" : ""}`} disabled={!free || g === "moon" || n < 1} onClick={() => tapGem(g)}
+          <button key={g} data-bank={g} className={`gl-bank-gem ${on ? "on" : ""}`} disabled={!free || g === "moon" || n < 1} onClick={() => tapGem(g)}
             aria-pressed={g === "moon" ? undefined : on > 0} aria-label={`${GEM_NAME[g]}, ${n} left${on ? `, ${on} picked` : ""}`}>
             <GemIcon g={g} loose size="2.6em" />
             <span className="gl-bank-n">{n}</span>
@@ -215,8 +306,8 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
             <CardBack tier={t} count={v.decks[t]} />
           </button>
           {v.market[t].map((c, i) => c
-            ? <button key={c.id} className={`gl-card ${me && payFor(me, c) ? "can" : ""}`} onClick={() => setPicked({ card: c, from: "market" })} aria-label={cardLabel(c)}><CardFace card={c} /></button>
-            : <span key={`e${i}`} className="gl-card empty" />)}
+            ? <button key={c.id} data-slot={`${t}-${i}`} className={`gl-card gl-flip-in ${me && payFor(me, c) ? "can" : ""}`} onClick={() => setPicked({ card: c, from: "market" })} aria-label={cardLabel(c)}><CardFace card={c} /></button>
+            : <span key={`e${i}`} data-slot={`${t}-${i}`} className="gl-card empty" />)}
         </div>
       ))}
     </div>
@@ -233,16 +324,12 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
   const mine = me && (
     <section className="gl-mine" aria-label="Your gems and stalls">
       <div className="gl-mine-block">
-        <span className="tag">Your gems · {sum(me.gems)} of {MAX_GEMS}</span>
-        <div className="gl-mine-gems">{GEMS.map((g) => <span key={g} className={me.gems[g] ? "" : "dim"} aria-label={`${me.gems[g]} ${GEM_NAME[g]}`}><GemIcon g={g} loose size="2.2em" /><b>{me.gems[g]}</b></span>)}</div>
-      </div>
-      <div className="gl-mine-block">
-        <span className="tag">Your stalls · off every buy</span>
-        <div className="gl-mine-stalls">{COLOURS.map((c) => <Stall key={c} c={c} n={me.bonus[c]} dim={!me.bonus[c]} />)}</div>
+        <span className="tag">Your gems · {sum(me.gems)} of {MAX_GEMS} in hand · <span className="gl-stall-key" /> stalls · = total</span>
+        <Tallies p={me} big={!compact} />
       </div>
       <div className="gl-mine-block">
         <span className="tag">Holding · {me.held.length} of 3</span>
-        <div className="gl-mine-held">
+        <div className="gl-mine-held" data-held={me.id}>
           {me.held.map((c, i) => "hidden" in c ? <span key={i} className="gl-card mini"><CardBack tier={c.tier} /></span>
             : <button key={c.id} className={`gl-card mini ${payFor(me, c) ? "can" : ""}`} onClick={() => setPicked({ card: c, from: "mine" })} aria-label={`Held: ${cardLabel(c)}`}><CardFace card={c} /></button>)}
           {Array.from({ length: 3 - me.held.length }, (_, i) => <span key={`h${i}`} className="gl-card mini slot" />)}
@@ -311,6 +398,7 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
           {mine}
         </>
       )}
+      {flies.map((f) => <Flyer key={f.id} f={f} done={() => setFlies((all) => all.filter((x) => x.id !== f.id))} />)}
       {picked && <PickDialog v={v} me={me} picked={picked} free={free} onClose={() => setPicked(null)} act={act} busy={busy} error={error} />}
       {myTurn && v.pending?.kind === "discard" && me && <DiscardDialog n={v.pending.n} me={me} act={act} busy={busy} error={error} />}
       {myTurn && v.pending?.kind === "patron" && <PatronDialog v={v} options={v.pending.options} act={act} busy={busy} />}
@@ -322,16 +410,15 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
 function PlayerPanel({ p, v, first, onCard }: { p: SeatView; v: GlintView; first: boolean; onCard: (c: Card) => void }) {
   const turn = v.turn === p.id;
   return (
-    <section className={`gl-player ${turn ? "turn" : ""} ${p.id === v.you ? "me" : ""} ${p.connected ? "" : "away"}`} aria-label={`${p.name}, ${p.fame} fame`}>
+    <section data-seat={p.id} className={`gl-player ${turn ? "turn" : ""} ${p.id === v.you ? "me" : ""} ${p.connected ? "" : "away"}`} aria-label={`${p.name}, ${p.fame} fame`}>
       <div className="gl-player-head">
         <Avatar name={p.name} index={seatIndex(v, p.id)} size={32} />
         <span className="gl-player-name">{p.name}{p.id === v.you ? " (you)" : ""}<small>{turn ? "Playing now" : !p.connected ? "Away" : first ? "First player" : ""}</small></span>
         <span className="gl-fame">{p.fame}<small>fame</small></span>
       </div>
-      <div className="gl-player-line"><span className="tag">Gems</span>{GEMS.map((g) => <span key={g} className={`gl-mini-gem ${p.gems[g] ? "" : "dim"}`}><GemIcon g={g} size="1.15em" />{p.gems[g]}</span>)}</div>
-      <div className="gl-player-line"><span className="tag">Stalls</span>{COLOURS.map((c) => <Stall key={c} c={c} n={p.bonus[c]} dim={!p.bonus[c]} />)}</div>
+      <Tallies p={p} />
       {(p.held.length > 0 || p.patrons.length > 0) && (
-        <div className="gl-player-line">
+        <div className="gl-player-line" data-held={p.id}>
           {p.held.length > 0 && <span className="tag">Holding</span>}
           {p.held.map((c, i) => "hidden" in c ? <span key={i} className="gl-held-chip" title={`A ${TIER_NAME[c.tier].toLowerCase()}, face down`}>{NUMERAL[c.tier]}</span>
             : <button key={c.id} className="gl-held-chip" style={{ background: `var(--gl-${c.bonus})` }} onClick={() => onCard(c)} aria-label={`${p.name} holds: ${cardLabel(c)}`}>{c.fame || ""}</button>)}

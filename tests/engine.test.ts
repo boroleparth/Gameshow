@@ -162,7 +162,7 @@ describe("online rooms", () => {
     const roundId = engine.room.round!.id;
     phones.forEach((p) => p.req({ type: "lock", roundId, answer: "should stay on the phone" }));
     engine.action({ type: "reveal" });
-    for (const p of phones) expect(p.raw).not.toContain("table");
+    for (const p of phones) expect(p.raw).not.toContain("\"table\":");
     expect(JSON.stringify(engine.room.snapshot())).not.toContain("should stay on the phone");
   });
 

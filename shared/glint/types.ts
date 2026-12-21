@@ -3,6 +3,8 @@ import type { Card, Colour, Gem, Patron, Tier } from "./cards";
 
 export type PublicCard = Card;
 export type HiddenCard = { hidden: true; tier: Tier };
+/** The last stall opened, so screens can animate it: the card flies to the buyer, the gems paid fly to the bank. */
+export interface BuyEvent { seq: number; who: string; card: Card; from: "market" | "held"; tier: Tier; slot: number; pay: Record<Gem, number> }
 export interface LogLine { n: number; who: string | null; text: string }
 
 export interface SeatView {
@@ -35,6 +37,7 @@ export interface GlintView {
   log: LogLine[];
   winners: string[];
   canPass: boolean;
+  lastBuy: BuyEvent | null;
 }
 
 export type GlintHostAction = { type: "start" } | { type: "newGame" } | { type: "end" } | { type: "skipTurn" } | { type: "remove"; playerId: string } | { type: "release"; playerId: string };
