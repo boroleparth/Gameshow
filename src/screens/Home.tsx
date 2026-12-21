@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MAX_NAME, type PlayMode } from "../../shared/types";
 import { join, peek, setMessage, usePhone } from "../net/phone";
-import { startHost } from "../net/host";
+import { forgetSavedRoom, savedRoomInfo, startHost } from "../net/host";
 import { setMode } from "../mode";
 import { goFullscreenLandscape } from "../device";
 import { unlockAudio } from "../sound";
@@ -36,6 +36,7 @@ export function Home() {
           </div>
         </header>
         {notice}
+        <SavedRoom />
         <div className="game-grid">
           {GAMES.map((g) => <GameCard key={g.id} g={g} onOpen={() => go({ at: "game", game: g.id })} />)}
         </div>
@@ -101,6 +102,25 @@ function ModeTile({ on, onPick, icon, title, text }: { on: boolean; onPick: () =
       <span className="mode-title">{title}</span>
       <span className="mode-text">{text}</span>
     </button>
+  );
+}
+
+/** Offers back a room this laptop opened earlier and never closed. */
+function SavedRoom() {
+  const [saved, setSaved] = useState(savedRoomInfo);
+  if (!saved) return null;
+  const g = GAMES[0];
+  const back = () => { unlockAudio(); startHost(true); setMode("host"); };
+  const close = () => { forgetSavedRoom(); setSaved(null); };
+  return (
+    <section className="block saved-room" aria-label="Your open room">
+      <g.Art size={44} />
+      <p><b>Your {g.name} room {saved.code} is still open</b> ({saved.mode === "online" ? "Online" : "One TV"})</p>
+      <div className="row">
+        <button className="btn sm primary" onClick={back}>Back to room</button>
+        <button className="btn sm" onClick={close}>Close it</button>
+      </div>
+    </section>
   );
 }
 
