@@ -130,7 +130,7 @@ function Question({ me, code }: { me: Extract<PlayerView, { kind: "question" }>;
 }
 
 /** Plays a sound when this phone moves to a new screen. */
-function useScreenSounds(me: PlayerView, sound: boolean) {
+export function useScreenSounds(me: PlayerView, sound: boolean) {
   const last = useRef<string>("");
   const key = `${me.kind}:${"roundId" in me ? me.roundId : ""}:${"locked" in me && me.kind === "question" ? me.locked : ""}`;
   useEffect(() => {

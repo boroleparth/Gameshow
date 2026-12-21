@@ -1,7 +1,7 @@
 // Game rules and round flow. Runs on the host laptop, in the browser.
 import {
   DEFAULT_SETTINGS, JESTERS, MAX_NAME, MAX_PLAYERS, MIN_PLAYERS,
-  type HostView, type MyResult, type Pair, type Phase, type PlayerView, type RoundSummary, type Settings, type VoteLine, type Voting,
+  type HostView, type MyResult, type Pair, type Phase, type PlayMode, type TableView, type PlayerView, type RoundSummary, type Settings, type VoteLine, type Voting,
 } from "./types";
 
 export class GameError extends Error {}
@@ -25,6 +25,7 @@ interface Round {
   participants: string[];
   locked: string[];
   votes: Record<string, string>; // voter id -> target id
+  answers?: Record<string, string>; // online rooms only: player id -> answer, shown at Reveal
   scored?: boolean;
 }
 
@@ -64,6 +65,8 @@ export function cleanName(raw: unknown): string {
 /** Everything needed to restore a room after the laptop reloads. */
 export interface RoomSnapshot {
   code: string;
+  mode?: PlayMode;
+  hostId?: string | null;
   settings: Settings;
   players: Player[];
   phase: Phase;
@@ -79,6 +82,9 @@ export interface RoomSnapshot {
 
 export class Room {
   readonly code: string;
+  readonly mode: PlayMode;
+  /** Online rooms: the player who made the room and plays on the hosting device. */
+  hostId: string | null = null;
   settings: Settings = structuredClone(DEFAULT_SETTINGS);
   players: Player[] = [];
   phase: Phase = "lobby";
@@ -92,8 +98,9 @@ export class Room {
   private lastImposters: string[] = [];
   private prevLast: string[] = []; // lastImposters before the current deal, restored by skip()
 
-  constructor(code: string, private bank: Pair[], settings?: Partial<Settings>) {
+  constructor(code: string, private bank: Pair[], settings?: Partial<Settings>, mode: PlayMode = "tv") {
     this.code = code;
+    this.mode = mode;
     if (settings) {
       try { this.updateSettings(settings); } catch { /* ignore stale saved settings */ }
     }
@@ -101,7 +108,7 @@ export class Room {
 
   snapshot(): RoomSnapshot {
     return {
-      code: this.code, settings: this.settings, players: this.players, phase: this.phase,
+      code: this.code, mode: this.mode, hostId: this.hostId, settings: this.settings, players: this.players, phase: this.phase,
       round: this.round, roundNumber: this.roundNumber, history: this.history, notice: this.notice,
       used: [...this.used],
       served: [...this.served],
@@ -111,7 +118,8 @@ export class Room {
   }
 
   static restore(s: RoomSnapshot, bank: Pair[]): Room {
-    const r = new Room(s.code, bank);
+    const r = new Room(s.code, bank, undefined, s.mode ?? "tv");
+    r.hostId = s.hostId ?? null;
     r.settings = { ...DEFAULT_SETTINGS, ...s.settings };
     r.players = s.players.map((p) => ({ ...p, score: p.score ?? 0, delta: p.delta ?? 0, connected: false }));
     r.phase = s.phase;
@@ -200,6 +208,7 @@ export class Room {
     if (!r || !r.participants.includes(id)) return;
     r.participants = r.participants.filter((x) => x !== id);
     r.locked = r.locked.filter((x) => x !== id);
+    if (r.answers) delete r.answers[id];
     r.jesters = r.jesters.filter((x) => x !== id);
     delete r.votes[id];
     for (const [voter, target] of Object.entries(r.votes)) if (target === id) delete r.votes[voter];
@@ -319,10 +328,16 @@ export class Room {
     this.deal(this.roundNumber);
   }
 
-  lock(playerId: string, roundId: string) {
+  lock(playerId: string, roundId: string, answer?: unknown) {
     const r = this.round;
     if (this.phase !== "question" || !r || r.id !== roundId) throw new GameError("This round is over.");
     if (!r.participants.includes(playerId)) throw new GameError("You're not in this round.");
+    if (this.mode === "online" && !r.locked.includes(playerId)) {
+      // Online, nobody can hold a phone up, so the answer travels to the host and is shown to everyone at Reveal.
+      const text = typeof answer === "string" ? answer.replace(/\s+/g, " ").trim() : "";
+      if (!text) throw new GameError("Type an answer first.");
+      (r.answers ??= {})[playerId] = [...text].slice(0, this.settings.answerLength).join("");
+    }
     if (!r.locked.includes(playerId)) r.locked.push(playerId);
   }
 
@@ -491,6 +506,7 @@ export class Room {
     const r = this.round;
     const v: HostView = {
       code: this.code,
+      mode: this.mode,
       phase: this.phase,
       settings: this.settings,
       roundNumber: this.roundNumber,
@@ -521,5 +537,34 @@ export class Room {
       v.imposterScored = last?.imposterScored ?? [];
     }
     return v;
+  }
+
+  /** Online rooms: the shared screen. Answers only from Reveal, the imposter only from Show imposter. */
+  tableView(): TableView {
+    const r = this.round;
+    const t: TableView = {
+      phase: this.phase,
+      roundNumber: this.roundNumber,
+      rounds: this.settings.rounds,
+      hostId: this.hostId,
+      players: this.players.filter((p) => p.token !== null || p.id === this.hostId).map((p) => ({
+        id: p.id, name: p.name, connected: p.connected || p.id === this.hostId,
+        inRound: !!r?.participants.includes(p.id), locked: !!r?.locked.includes(p.id), voted: !!r && p.id in r.votes,
+        score: p.score, delta: p.delta,
+      })),
+      votedCount: r ? Object.keys(r.votes).length : 0,
+      notice: this.notice,
+    };
+    if (r && (this.phase === "reveal" || this.phase === "imposter")) {
+      t.main = r.main;
+      t.answers = r.participants.map((id) => ({ id, name: this.player(id)?.name ?? "?", answer: r.answers?.[id] ?? null }));
+    }
+    if (r && this.phase === "imposter") {
+      t.imposterNames = this.imposterNames();
+      t.decoy = r.decoy;
+      t.votes = this.history[this.history.length - 1]?.votes ?? [];
+    }
+    if (this.phase === "gameover") t.history = this.history;
+    return t;
   }
 }

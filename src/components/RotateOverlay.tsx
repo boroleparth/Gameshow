@@ -8,7 +8,7 @@ export function RotateOverlay() {
         <path d="M30 54 l3 4 -4 3" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
       <p className="rotate-title">Turn your phone sideways</p>
-      <p className="small">Off Script plays in landscape.</p>
+      <p className="small">Games play in landscape.</p>
     </div>
   );
 }

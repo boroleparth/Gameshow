@@ -1,52 +1,140 @@
 import { useEffect, useRef, useState } from "react";
-import { MAX_NAME } from "../../shared/types";
+import { MAX_NAME, type PlayMode } from "../../shared/types";
 import { join, peek, setMessage, usePhone } from "../net/phone";
 import { startHost } from "../net/host";
 import { setMode } from "../mode";
 import { goFullscreenLandscape } from "../device";
 import { unlockAudio } from "../sound";
 import { InstallHint } from "../components/InstallHint";
+import { GAMES, gameById, type GameInfo } from "../games/registry";
+import { Back, Check, Clock, Globe, Tv, Users } from "../components/Icons";
 
-type View = "menu" | "join";
+type View = { at: "picker" } | { at: "game"; game: string } | { at: "name"; game: string } | { at: "join"; game: string };
 
-const initialCode = () => (new URLSearchParams(location.search).get("room") ?? "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+const params = new URLSearchParams(location.search);
+const initialCode = () => (params.get("room") ?? "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+const initialView = (): View => (initialCode() ? { at: "join", game: params.get("game") ?? "offscript" } : { at: "picker" });
 
+/** The hub: pick a game, then make or join a room for it. */
 export function Home() {
-  const [view, setView] = useState<View>(initialCode() ? "join" : "menu");
+  const [view, setView] = useState<View>(initialView);
+  const [mode, setPlayMode] = useState<PlayMode>("online");
   const { message } = usePhone();
+  const go = (v: View) => { setMessage(null); setView(v); };
 
-  const host = () => {
+  const game = "game" in view ? gameById(view.game) ?? GAMES[0] : null;
+  const notice = message && <p className="notice" role="status">{message}</p>;
+
+  if (view.at === "picker") {
+    return (
+      <main className="hub">
+        <header className="hub-head">
+          <h1 className="hub-title">Pick a <span>game</span></h1>
+          <div className="row">
+            <InstallHint />
+            <span className="sticker">Gameshow</span>
+          </div>
+        </header>
+        {notice}
+        <div className="game-grid">
+          {GAMES.map((g) => <GameCard key={g.id} g={g} onOpen={() => go({ at: "game", game: g.id })} />)}
+        </div>
+      </main>
+    );
+  }
+
+  const g = game!;
+  if (view.at === "game") {
+    const make = () => {
+      if (mode === "online") return go({ at: "name", game: g.id });
+      unlockAudio();
+      startHost(false, { mode: "tv" });
+      setMode("host");
+    };
+    return (
+      <main className="hub hub-split">
+        <section className="block game-panel" style={{ background: g.colour }}>
+          <button className="btn sm back-btn" onClick={() => go({ at: "picker" })} aria-label="Back to all games"><Back /> Games</button>
+          <g.Art size={110} />
+          <h1 className="game-name">{g.name}</h1>
+          <ol className="steps">{g.steps.map((s, i) => <li key={s}><span>{i + 1}</span>{s}</li>)}</ol>
+          <p className="game-meta"><span><Users size={18} /> {g.players[0]}–{g.players[1]} players</span><span><Clock size={18} /> about {g.minutes} min</span></p>
+        </section>
+        <section className="hub-side">
+          {notice}
+          <span className="tag" id="mode-label">How are you playing?</span>
+          <div className="mode-pick" role="radiogroup" aria-labelledby="mode-label">
+            <ModeTile on={mode === "online"} onPick={() => setPlayMode("online")} icon={<Globe size={22} />} title="Online" text="Each on your own screen, from anywhere" />
+            <ModeTile on={mode === "tv"} onPick={() => setPlayMode("tv")} icon={<Tv size={22} />} title="One TV" text="Same room: this screen on the TV, phones join" />
+          </div>
+          <button className="btn primary" onClick={make}>{mode === "online" ? "Make a room" : "Host on this screen"}</button>
+          <button className="btn ghost" onClick={() => go({ at: "join", game: g.id })}>Join a friend's room</button>
+        </section>
+      </main>
+    );
+  }
+
+  if (view.at === "name") return <HostName g={g} onBack={() => go({ at: "game", game: g.id })} />;
+  return <JoinForm g={g} onBack={() => go({ at: "game", game: g.id })} notice={notice} />;
+}
+
+function GameCard({ g, onOpen }: { g: GameInfo; onOpen: () => void }) {
+  const body = (
+    <>
+      {!g.ready && <span className="sticker soon">Coming soon</span>}
+      <span className="game-art"><g.Art size={g.ready ? 130 : 90} /></span>
+      <span className="game-card-name">{g.name}</span>
+      <span className="game-card-pitch">{g.pitch}</span>
+      {g.ready && <span className="game-meta"><span><Users size={18} /> {g.players[0]}–{g.players[1]}</span><span><Clock size={18} /> {g.minutes} min</span></span>}
+    </>
+  );
+  return g.ready
+    ? <button className="block game-card" style={{ background: g.colour }} onClick={onOpen}>{body}</button>
+    : <div className="block game-card" style={{ background: g.colour }} aria-disabled="true">{body}</div>;
+}
+
+function ModeTile({ on, onPick, icon, title, text }: { on: boolean; onPick: () => void; icon: React.ReactNode; title: string; text: string }) {
+  return (
+    <button role="radio" aria-checked={on} className={`mode-tile ${on ? "on" : ""}`} onClick={onPick}>
+      {on && <span className="mode-check"><Check /></span>}
+      {icon}
+      <span className="mode-title">{title}</span>
+      <span className="mode-text">{text}</span>
+    </button>
+  );
+}
+
+function HostName({ g, onBack }: { g: GameInfo; onBack: () => void }) {
+  const [name, setName] = useState(() => localStorage.getItem("offscript.hostName") ?? "");
+  const open = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
     unlockAudio();
-    setMessage(null);
-    startHost(false);
+    goFullscreenLandscape();
+    startHost(false, { mode: "online", hostName: name.trim() });
     setMode("host");
   };
-
   return (
-    <main className="home">
-      <section className="home-brand">
-        <h1 className="logo">Off<span>Script</span></h1>
-        <p className="tagline">Everyone gets a weird question. Someone got a different one.</p>
-        <InstallHint />
-      </section>
-
-      <section className="home-panel">
-        {message && <p className="notice" role="status">{message}</p>}
-        {view === "menu" ? (
-          <div className="stack">
-            <button className="btn primary big" onClick={() => { setMessage(null); setView("join"); }}>Join a game</button>
-            <button className="btn big" onClick={host}>Host on this screen</button>
-            <p className="small muted">Host on a laptop connected to the TV. Everyone else joins on their own phone. 4 to 20 players.</p>
-          </div>
-        ) : (
-          <JoinForm onBack={() => setView("menu")} />
-        )}
-      </section>
+    <main className="hub">
+      <header className="hub-head"><button className="btn sm ghost" onClick={onBack} aria-label={`Back to ${g.name}`}><Back /> {g.name}</button></header>
+      <form className="hub-split narrow" onSubmit={open}>
+        <section className="stack">
+          <span className="tag" style={{ color: g.colour }}>{g.name} · online</span>
+          <h1 className="hub-title">Make a room</h1>
+          <p className="muted">You'll play too, with the host buttons on your screen. Friends join with the code from wherever they are.</p>
+        </section>
+        <section className="stack">
+          <label className="field"><span className="tag">Your name</span>
+            <input className="input-light" value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_NAME * 2} autoComplete="nickname" autoFocus />
+          </label>
+          <button className="btn primary" disabled={!name.trim()}>Open the room</button>
+        </section>
+      </form>
     </main>
   );
 }
 
-function JoinForm({ onBack }: { onBack: () => void }) {
+function JoinForm({ g, onBack, notice }: { g: GameInfo; onBack: () => void; notice: React.ReactNode }) {
   const [code, setCode] = useState(initialCode());
   const [name, setName] = useState("");
   const [openNames, setOpenNames] = useState<string[] | null>(null);
@@ -83,38 +171,38 @@ function JoinForm({ onBack }: { onBack: () => void }) {
   };
 
   return (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); submit(name); }}>
-      <h2>Join a game</h2>
-      <div className="join-fields">
-      <label className="field">
-        <span>Room code</span>
-        <input
-          className="code-input" value={code} inputMode="text" autoCapitalize="characters" autoComplete="off" spellCheck={false}
-          onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4))}
-          placeholder="ABCD" aria-describedby="code-help"
-        />
-        <span id="code-help" className="small muted">{looking ? "Finding the room…" : "The 4 letters on the TV, or scan its QR code."}</span>
-      </label>
-      {openNames && openNames.length > 0 && (
-        <div className="field">
-          <span>Tap your name</span>
-          <div className="chips">
-            {openNames.map((n) => (
-              <button type="button" key={n} className="chip" disabled={busy} onClick={() => submit(n)}>{n}</button>
-            ))}
-          </div>
-        </div>
-      )}
-      <label className="field">
-        <span>{openNames && openNames.length > 0 ? "Or type your name" : "Your name"}</span>
-        <input ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_NAME * 2} autoComplete="nickname" />
-      </label>
-      </div>
-      <div className="row">
-        <button type="button" className="btn ghost" onClick={onBack}>Back</button>
-        <button className="btn primary" disabled={busy || code.length !== 4 || !name.trim()}>{busy ? "Joining…" : "Join"}</button>
-      </div>
-      {error && <p className="error" role="alert">{error}</p>}
-    </form>
+    <main className="hub">
+      <header className="hub-head"><button className="btn sm ghost" onClick={onBack} aria-label={`Back to ${g.name}`}><Back /> {g.name}</button></header>
+      <form className="hub-split narrow" onSubmit={(e) => { e.preventDefault(); submit(name); }}>
+        <section className="stack">
+          <span className="tag" style={{ color: g.colour }}>{g.name}</span>
+          <h1 className="hub-title">Join a room</h1>
+          <p className="muted" id="code-help">{looking ? "Finding the room…" : "Type the 4 letters the host sent you. An invite link fills them in for you."}</p>
+          {notice}
+        </section>
+        <section className="stack">
+          <label className="field"><span className="tag">Room code</span>
+            <input
+              className="code-input" value={code} inputMode="text" autoCapitalize="characters" autoComplete="off" spellCheck={false}
+              onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4))}
+              placeholder="ABCD" aria-describedby="code-help"
+            />
+          </label>
+          {openNames && openNames.length > 0 && (
+            <div className="field">
+              <span className="tag">Tap your name</span>
+              <div className="chips">
+                {openNames.map((n) => <button type="button" key={n} className="chip" disabled={busy} onClick={() => submit(n)}>{n}</button>)}
+              </div>
+            </div>
+          )}
+          <label className="field"><span className="tag">{openNames && openNames.length > 0 ? "Or type your name" : "Your name"}</span>
+            <input ref={nameRef} className="input-light" value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_NAME * 2} autoComplete="nickname" />
+          </label>
+          <button className="btn primary" disabled={busy || code.length !== 4 || !name.trim()}>{busy ? "Joining…" : "Join"}</button>
+          {error && <p className="error" role="alert">{error}</p>}
+        </section>
+      </form>
+    </main>
   );
 }

@@ -107,3 +107,73 @@ describe("host engine with 20 phones", () => {
     expect(phones[1].inbox.at(-1)).toMatchObject({ t: "kicked" });
   });
 });
+
+describe("online rooms", () => {
+  function online(n: number) {
+    const engine = new HostEngine(new Room("WXYZ", bank.pairs, undefined, "online"), bank.pairs, () => {});
+    const phones = Array.from({ length: n }, (_, i) => new Phone(engine, `o${i}`));
+    phones.forEach((p, i) => expect(p.req({ type: "join", name: `P${i + 1}` }).ok).toBe(true));
+    engine.room.hostId = engine.room.players[0].id;
+    engine.broadcast();
+    return { engine, phones };
+  }
+
+  it("shares answers only at Reveal and the imposter only at Show imposter", () => {
+    const { engine, phones } = online(5);
+    expect(phones[0].state!.state.table?.hostId).toBe(engine.room.players[0].id);
+    expect(engine.action({ type: "start" }).ok).toBe(true);
+    const roundId = engine.room.round!.id;
+    const { decoy } = engine.room.round!;
+
+    expect(phones[0].req({ type: "lock", roundId })).toEqual({ ok: false, error: "Type an answer first." });
+    phones.forEach((p, i) => expect(p.req({ type: "lock", roundId, answer: `secret answer ${i}` }).ok).toBe(true));
+    // Before Reveal, nobody else's answer reaches any phone, and no role does.
+    for (const [i, p] of phones.entries()) {
+      const latest = JSON.stringify(p.state!.state);
+      for (let j = 0; j < phones.length; j++) if (j !== i) expect(latest).not.toContain(`secret answer ${j}`);
+      expect(latest).not.toMatch(/imposterNames/);
+    }
+    expect(phones[0].state!.state.table!.players.every((x) => x.locked)).toBe(true);
+
+    expect(engine.action({ type: "reveal" }).ok).toBe(true);
+    const t = phones[1].state!.state.table!;
+    expect(t.answers!.map((a) => a.answer)).toEqual(phones.map((_, i) => `secret answer ${i}`));
+    expect(JSON.stringify(phones[1].state!.state.table)).not.toContain(decoy);
+    expect(t.imposterNames).toBeUndefined();
+
+    expect(engine.action({ type: "showImposter" }).ok).toBe(true);
+    const after = phones[1].state!.state.table!;
+    expect(after.imposterNames).toHaveLength(1);
+    expect(after.decoy).toBe(decoy);
+  });
+
+  it("trims long answers to the answer length", () => {
+    const { engine, phones } = online(4);
+    engine.action({ type: "start" });
+    const roundId = engine.room.round!.id;
+    phones.forEach((p) => p.req({ type: "lock", roundId, answer: "x".repeat(500) }));
+    engine.action({ type: "reveal" });
+    expect(phones[0].state!.state.table!.answers![0].answer).toHaveLength(engine.room.settings.answerLength);
+  });
+
+  it("TV rooms never send answers or a table", () => {
+    const { engine, phones } = setup(4);
+    engine.action({ type: "start" });
+    const roundId = engine.room.round!.id;
+    phones.forEach((p) => p.req({ type: "lock", roundId, answer: "should stay on the phone" }));
+    engine.action({ type: "reveal" });
+    for (const p of phones) expect(p.raw).not.toContain("table");
+    expect(JSON.stringify(engine.room.snapshot())).not.toContain("should stay on the phone");
+  });
+
+  it("restores mode, host and answers after a reload", () => {
+    const { engine, phones } = online(4);
+    engine.action({ type: "start" });
+    const roundId = engine.room.round!.id;
+    phones[0].req({ type: "lock", roundId, answer: "kept" });
+    const back = Room.restore(JSON.parse(JSON.stringify(engine.room.snapshot())), bank.pairs);
+    expect(back.mode).toBe("online");
+    expect(back.hostId).toBe(engine.room.hostId);
+    expect(back.round!.answers![engine.room.players[0].id]).toBe("kept");
+  });
+});

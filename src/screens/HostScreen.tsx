@@ -297,7 +297,7 @@ function Summary({ h }: { h: HostView }) {
   );
 }
 
-function SettingsDialog({ h, onClose }: { h: HostView; onClose: () => void }) {
+export function SettingsDialog({ h, onClose }: { h: HostView; onClose: () => void }) {
   const s = h.settings;
   const [err, setErr] = useState("");
   const ref = useRef<HTMLDialogElement>(null);
