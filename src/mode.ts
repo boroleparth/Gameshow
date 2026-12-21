@@ -1,12 +1,14 @@
 import { create } from "zustand";
-import { hasSavedRoom, startHost, useHost } from "./net/host";
+import { hasSavedRoom, shouldAutoResume, startHost, useHost } from "./net/host";
 import { initPhone, loadSeat, usePhone } from "./net/phone";
 import { setUpdateGate, startUpdateChecks, tryUpdate, noteLaptopVersion } from "./update";
 
 type Mode = "home" | "host" | "phone";
 
 export const useMode = create<{ mode: Mode }>(() => ({
-  mode: hasSavedRoom() ? "host" : loadSeat() ? "phone" : "home",
+  // A laptop with a room still saved only jumps back into it mid-game; otherwise it
+  // starts at the game picker, which offers the room back.
+  mode: shouldAutoResume() ? "host" : hasSavedRoom() ? "home" : loadSeat() ? "phone" : "home",
 }));
 
 export const setMode = (mode: Mode) => useMode.setState({ mode });

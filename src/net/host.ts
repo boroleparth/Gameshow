@@ -29,7 +29,32 @@ let peer: Peer | null = null;
 let relay: RelayHost | null = null;
 let linkSeq = 0;
 
+const ROOM_AT_KEY = "offscript.hostRoomAt";
+const RESUME_FOR = 3 * 60 * 60 * 1000;
+
 export const hasSavedRoom = () => !!localStorage.getItem(ROOM_KEY);
+
+/** The room this laptop last hosted, if it never closed it. */
+export function savedRoomInfo(): { code: string; mode: PlayMode; phase: string; at: number } | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(ROOM_KEY) ?? "null");
+    if (!s?.code) return null;
+    return { code: s.code, mode: s.mode ?? "tv", phase: s.phase ?? "lobby", at: Number(localStorage.getItem(ROOM_AT_KEY) ?? 0) };
+  } catch { return null; }
+}
+
+/** A reload mid-game takes the room straight back; anything else starts at the game picker. */
+export function shouldAutoResume() {
+  const s = savedRoomInfo();
+  return !!s && s.phase !== "lobby" && Date.now() - s.at < RESUME_FOR;
+}
+
+/** Drop a saved room this laptop isn't running any more. */
+export function forgetSavedRoom() {
+  localStorage.removeItem(ROOM_KEY);
+  localStorage.removeItem(ROOM_AT_KEY);
+  leaveSeat();
+}
 export const savedSettings = (): Partial<Settings> | undefined => {
   try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") ?? undefined; } catch { return undefined; }
 };
@@ -37,6 +62,7 @@ export const savedSettings = (): Partial<Settings> | undefined => {
 function save(snap: RoomSnapshot) {
   try {
     localStorage.setItem(ROOM_KEY, JSON.stringify(snap));
+    localStorage.setItem(ROOM_AT_KEY, String(Date.now()));
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(snap.settings));
   } catch { /* storage blocked */ }
 }

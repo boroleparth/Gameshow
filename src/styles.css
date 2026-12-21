@@ -680,3 +680,6 @@ button.game-card:active { transform: translate(3px, 3px); box-shadow: 2px 2px 0 
 .tv > .tv-foot { grid-row: 4; }
 .tv-overlay > .tv-top { padding: 0 0 1em; background: none; }
 .tv-overlay > .tv-foot, .tv-overlay > .tv-main { padding-left: 0; padding-right: 0; }
+.saved-room { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--cream); color: var(--ink); padding: 8px 14px; box-shadow: 4px 4px 0 var(--ink); }
+.saved-room p { margin: 0; flex: 1; min-width: 200px; font-weight: 700; }
+.saved-room svg { flex: none; }
