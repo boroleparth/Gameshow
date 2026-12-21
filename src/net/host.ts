@@ -9,6 +9,8 @@ import bankJson from "../../shared/questions.json";
 import { newPeer, type Peer } from "./peer";
 import { RelayHost, relayEnabled } from "./relay";
 import { attachLocal, joinLocal, leave as leaveSeat } from "./phone";
+import { GlintRoom, type GlintSnapshot } from "../../shared/glint/game";
+import { GlintEngine } from "../../shared/glint/engine";
 
 const bank = (bankJson as QuestionBank).pairs;
 const ROOM_KEY = "offscript.hostRoom";
@@ -17,14 +19,19 @@ const HOST_NAME_KEY = "offscript.hostName";
 
 export type HostStatus = "starting" | "ready" | "reconnecting" | "offline";
 
+/** Which game this device is hosting. */
+export type HostedGame = "offscript" | "glint";
+
 interface HostStore {
-  view: HostView | null;
+  game: HostedGame;
+  view: HostView | null; // Off Script only: Glint's host controls live in its own view
   status: HostStatus;
   error: string | null;
 }
-export const useHost = create<HostStore>(() => ({ view: null, status: "starting", error: null }));
+export const useHost = create<HostStore>(() => ({ game: "offscript", view: null, status: "starting", error: null }));
 
-let engine: HostEngine | null = null;
+let engine: HostEngine | GlintEngine | null = null;
+const isGlint = (e: HostEngine | GlintEngine | null): e is GlintEngine => e instanceof GlintEngine;
 let peer: Peer | null = null;
 let relay: RelayHost | null = null;
 let linkSeq = 0;
@@ -35,11 +42,11 @@ const RESUME_FOR = 3 * 60 * 60 * 1000;
 export const hasSavedRoom = () => !!localStorage.getItem(ROOM_KEY);
 
 /** The room this laptop last hosted, if it never closed it. */
-export function savedRoomInfo(): { code: string; mode: PlayMode; phase: string; at: number } | null {
+export function savedRoomInfo(): { code: string; game: HostedGame; mode: PlayMode; phase: string; at: number } | null {
   try {
     const s = JSON.parse(localStorage.getItem(ROOM_KEY) ?? "null");
     if (!s?.code) return null;
-    return { code: s.code, mode: s.mode ?? "tv", phase: s.phase ?? "lobby", at: Number(localStorage.getItem(ROOM_AT_KEY) ?? 0) };
+    return { code: s.code, game: s.game === "glint" ? "glint" : "offscript", mode: s.mode ?? "tv", phase: s.phase ?? "lobby", at: Number(localStorage.getItem(ROOM_AT_KEY) ?? 0) };
   } catch { return null; }
 }
 
@@ -59,11 +66,11 @@ export const savedSettings = (): Partial<Settings> | undefined => {
   try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") ?? undefined; } catch { return undefined; }
 };
 
-function save(snap: RoomSnapshot) {
+function save(snap: RoomSnapshot | GlintSnapshot) {
   try {
     localStorage.setItem(ROOM_KEY, JSON.stringify(snap));
     localStorage.setItem(ROOM_AT_KEY, String(Date.now()));
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(snap.settings));
+    if ("settings" in snap) localStorage.setItem(SETTINGS_KEY, JSON.stringify(snap.settings));
   } catch { /* storage blocked */ }
 }
 
@@ -71,23 +78,29 @@ function save(snap: RoomSnapshot) {
  * Open a new room, or bring back the saved one after a reload. An online room
  * also seats the host as a player on this device, under hostName.
  */
-export function startHost(resume: boolean, opts: { mode?: PlayMode; hostName?: string } = {}) {
+export function startHost(resume: boolean, opts: { mode?: PlayMode; hostName?: string; game?: HostedGame } = {}) {
   if (engine) return;
-  let room: Room;
   const saved = resume ? localStorage.getItem(ROOM_KEY) : null;
-  const fresh = () => new Room(makeCode(), bank, savedSettings(), opts.mode ?? "tv");
-  if (saved) {
-    try { room = Room.restore(JSON.parse(saved), bank); } catch { room = fresh(); }
-  } else {
-    room = fresh();
-  }
+  let snap: (RoomSnapshot & { game?: undefined }) | GlintSnapshot | null = null;
+  try { snap = saved ? JSON.parse(saved) : null; } catch { snap = null; }
+  const game: HostedGame = snap ? (snap.game === "glint" ? "glint" : "offscript") : opts.game ?? "offscript";
   if (opts.hostName) localStorage.setItem(HOST_NAME_KEY, opts.hostName);
-  engine = newEngine(room);
-  useHost.setState({ view: engine.view(), status: "starting", error: null });
-  save(room.snapshot());
+  if (game === "glint") {
+    let room: GlintRoom;
+    try { room = snap?.game === "glint" ? GlintRoom.restore(snap) : new GlintRoom(makeCode()); } catch { room = new GlintRoom(makeCode()); }
+    engine = newGlintEngine(room);
+  } else {
+    const fresh = () => new Room(makeCode(), bank, savedSettings(), opts.mode ?? "tv");
+    let room: Room;
+    try { room = snap && snap.game !== "glint" ? Room.restore(snap as RoomSnapshot, bank) : fresh(); } catch { room = fresh(); }
+    engine = newEngine(room);
+  }
+  const e = engine;
+  useHost.setState({ game, view: isGlint(e) ? null : e.view(), status: "starting", error: null });
+  save(e.room.snapshot());
   if (relayEnabled) registerRelay(!!saved);
   else register(!!saved, 0);
-  if (room.mode === "online") seatHost();
+  if (e.room.mode === "online") seatHost();
 }
 
 /** Online rooms: the host plays on this device, through an in-tab link to the room. */
@@ -121,6 +134,12 @@ function hostKey(): string {
 
 const newEngine = (room: Room) =>
   new HostEngine(room, bank, (view, snap) => { useHost.setState({ view }); save(snap); }, __APP_VERSION__);
+const newGlintEngine = (room: GlintRoom) => new GlintEngine(room, (snap) => save(snap), __APP_VERSION__);
+
+/** The same game, under a fresh code: used when another device already has this one. */
+function freshEngine(e: HostEngine | GlintEngine) {
+  return isGlint(e) ? newGlintEngine(new GlintRoom(makeCode())) : newEngine(new Room(makeCode(), bank, e.room.settings, e.room.mode));
+}
 
 /** Attach the room to the relay (Cloudflare). */
 function registerRelay(restoring: boolean) {
@@ -135,9 +154,10 @@ function registerRelay(restoring: boolean) {
       if (engine !== e) return;
       if (!restoring && e.room.phase === "lobby" && e.room.players.length === 0) {
         // Code in use by another laptop: pick a fresh one.
-        engine = newEngine(new Room(makeCode(), bank, e.room.settings, e.room.mode));
-        if (e.room.mode === "online") seatHost();
-        useHost.setState({ view: engine.view() });
+        const next = freshEngine(e);
+        engine = next;
+        if (next.room.mode === "online") seatHost();
+        useHost.setState({ view: isGlint(next) ? null : next.view() });
         save(engine.room.snapshot());
         return registerRelay(false);
       }
@@ -165,9 +185,10 @@ function register(restoring: boolean, attempt: number) {
     if (err.type === "unavailable-id") {
       if (!restoring && e.room.phase === "lobby" && e.room.players.length === 0) {
         // Code taken by another room somewhere: pick a fresh one.
-        engine = newEngine(new Room(makeCode(), bank, e.room.settings, e.room.mode));
-        if (e.room.mode === "online") seatHost();
-        useHost.setState({ view: engine.view() });
+        const next = freshEngine(e);
+        engine = next;
+        if (next.room.mode === "online") seatHost();
+        useHost.setState({ view: isGlint(next) ? null : next.view() });
         return register(false, 0);
       }
       // After a reload the old registration lingers for a bit: keep trying.
@@ -198,7 +219,7 @@ function wire(conn: DataConnection) {
 }
 
 export function hostAction(a: HostAction) {
-  if (!engine) return { ok: false as const, error: "No room open." };
+  if (!engine || isGlint(engine)) return { ok: false as const, error: "No room open." };
   return engine.action(a);
 }
 
@@ -209,6 +230,6 @@ export function closeRoom() {
   setTimeout(() => { peer?.destroy(); peer = null; relay?.stop(); relay = null; }, 300);
   localStorage.removeItem(ROOM_KEY);
   leaveSeat();
-  useHost.setState({ view: null, status: "starting", error: null });
+  useHost.setState({ game: "offscript", view: null, status: "starting", error: null });
 }
 

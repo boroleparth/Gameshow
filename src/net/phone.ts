@@ -3,6 +3,8 @@
 import { create } from "zustand";
 import type { Ack, PlayerState, Request, ToPhone } from "../../shared/types";
 import { peerIdFor } from "../../shared/types";
+import type { Move } from "../../shared/glint/game";
+import type { GlintHostAction } from "../../shared/glint/types";
 import { newPeer, type Peer } from "./peer";
 import { dialRelay, relayEnabled, type PhoneLink } from "./relay";
 
@@ -180,6 +182,10 @@ export async function join(roomCode: string, name: string): Promise<Ack> {
 
 export function lock(roundId: string, answer?: string) { return request({ type: "lock", roundId, ...(answer !== undefined ? { answer } : {}) }); }
 export function vote(roundId: string, target: string) { return request({ type: "vote", roundId, target }); }
+/** Glint: a move on your turn. */
+export function glintMove(move: Move) { return request({ type: "glint", move }); }
+/** Glint: the host's buttons (start, play again, end, skip a turn, remove a seat). */
+export function glintHost(action: GlintHostAction) { return request({ type: "glintHost", action }); }
 
 export function leave(message?: string) {
   clearSeat();

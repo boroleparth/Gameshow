@@ -1,0 +1,473 @@
+// Glint played online: everyone sees the whole table on their own screen and
+// plays on their turn. The host plays too, with a few extra buttons.
+import { useEffect, useMemo, useState } from "react";
+import type { PlayerState } from "../../../shared/types";
+import type { GlintView, SeatView } from "../../../shared/glint/types";
+import { COLOURS, GEMS, type Card, type Colour, type Gem, type Tier } from "../../../shared/glint/cards";
+import { glintHost, glintMove, leave } from "../../net/phone";
+import { closeRoom } from "../../net/host";
+import { setMode } from "../../mode";
+import { useWakeLock } from "../../device";
+import { Avatar } from "../../components/Avatar";
+import { Copy } from "../../components/Icons";
+import { CardBack, CardFace, GEM_NAME, GemIcon, NUMERAL, PatronTile, Stall, TIER_NAME, cardLabel, costList } from "./art";
+import "@fontsource/cinzel/600.css";
+import "@fontsource/cinzel/700.css";
+import "./glint.css";
+
+const TIERS: Tier[] = [3, 2, 1];
+const MAX_GEMS = 10;
+type Ack = { ok: boolean; error?: string };
+
+/** What paying for a card would take from a seat, or null if it can't. */
+function payFor(me: SeatView, card: Card): Record<Gem, number> | null {
+  const pay = { ruby: 0, jade: 0, sapphire: 0, amber: 0, amethyst: 0, moon: 0 };
+  let short = 0;
+  for (const c of COLOURS) {
+    const need = Math.max(0, (card.cost[c] ?? 0) - me.bonus[c]);
+    pay[c] = Math.min(need, me.gems[c]);
+    short += need - pay[c];
+  }
+  if (short > me.gems.moon) return null;
+  pay.moon = short;
+  return pay;
+}
+const sum = (p: Record<Gem, number>) => GEMS.reduce((n, g) => n + p[g], 0);
+const gemWords = (p: Partial<Record<Gem, number>>) => GEMS.filter((g) => p[g]).map((g) => `${p[g]} ${GEM_NAME[g].toLowerCase()}${g === "moon" && p[g]! > 1 ? "s" : ""}`).join(", ");
+
+function useCompact() {
+  const q = "(max-height: 560px), (max-width: 900px)";
+  const [on, setOn] = useState(() => matchMedia(q).matches);
+  useEffect(() => { const m = matchMedia(q); const f = () => setOn(m.matches); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
+  return on;
+}
+
+type Picked = { card: Card; from: "market" | "mine" | "other" } | { tier: Tier } | null;
+
+export function GlintGame({ state, status }: { state: PlayerState; status?: string | null }) {
+  const v = state.glint!;
+  const host = !!v.you && v.you === v.hostId;
+  useWakeLock(v.phase === "play");
+  if (v.phase === "lobby") return <Lobby v={v} host={host} status={status} />;
+  return <Table v={v} host={host} status={status} />;
+}
+
+// ---------------------------------------------------------------- shared bits
+function useAct() {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const act = async (p: Promise<Ack>) => {
+    setBusy(true);
+    const r = await p;
+    setBusy(false);
+    setError(r.ok ? "" : r.error ?? "Something went wrong.");
+    return r.ok;
+  };
+  return { act, error, busy, clear: () => setError("") };
+}
+
+const seatIndex = (v: GlintView, id: string) => Math.max(0, [...v.players].sort((a, b) => a.id.localeCompare(b.id)).findIndex((p) => p.id === id));
+
+function leaveRoom(host: boolean) {
+  if (host) { if (!window.confirm("Close the room for everyone?")) return; closeRoom(); }
+  else { if (!window.confirm("Leave the game? You can rejoin with the room code and the same name.")) return; leave(); }
+  setMode("home");
+}
+
+// ---------------------------------------------------------------- lobby
+function Lobby({ v, host, status }: { v: GlintView; host: boolean; status?: string | null }) {
+  const { act, error } = useAct();
+  const [copied, setCopied] = useState(false);
+  const link = `${location.origin}${import.meta.env.BASE_URL}?room=${v.code}&game=glint`;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000); }
+    catch { window.prompt("Copy this link:", link); }
+  };
+  const n = v.players.length;
+  const each = n <= 2 ? 4 : n === 3 ? 5 : 7;
+  return (
+    <div className="og phase-lobby gl-lobby">
+      <header className="og-top">
+        <span className="og-brand gl-brand">Glint</span>
+        <span className="og-sub">Online{host ? "" : ` · ${v.code}`}</span>
+        <span className="grow" />
+        {host ? <span className="tag">You're the host</span> : <button className="btn sm ghost" onClick={() => leaveRoom(false)}>Leave</button>}
+      </header>
+      {status && <p className="og-status" role="status">{status}</p>}
+      <main className="og-lobby">
+        {host ? (
+          <section className="block code-card">
+            <span className="tag dark">Room code</span>
+            <span className="code-big" aria-label={`Room code ${v.code.split("").join(" ")}`}>{v.code}</span>
+            <span className="code-help">Friends pick Glint and type this, or open your link.</span>
+            <button className="btn primary sm" onClick={copy}><Copy size={18} /> {copied ? "Link copied" : "Copy invite link"}</button>
+          </section>
+        ) : (
+          <section className="stack-sm">
+            <h1 className="gl-wait-title">You're in</h1>
+            <p className="muted">Waiting for {v.players.find((p) => p.id === v.hostId)?.name ?? "the host"} to start the game.</p>
+          </section>
+        )}
+        <section className="stack-sm">
+          <div className="row between"><span className="tag">Seats</span><span className="muted small">{n} of 4 · start with 2 or more</span></div>
+          <ul className="gl-seats" aria-label="Players">
+            {v.players.map((p) => (
+              <li key={p.id} className={`${p.id === v.you ? "me" : ""} ${p.connected ? "" : "away"}`}>
+                <Avatar name={p.name} index={seatIndex(v, p.id)} size={44} />
+                <span className="gl-seat-name">{p.name}{p.id === v.you ? " (you)" : ""}<small>{p.id === v.hostId ? "Host" : p.connected ? "Ready" : "Away"}</small></span>
+                {host && p.id !== v.hostId && <button className="btn sm ghost" onClick={() => act(glintHost({ type: "remove", playerId: p.id }))} aria-label={`Remove ${p.name}`}>Remove</button>}
+              </li>
+            ))}
+            {Array.from({ length: Math.max(0, 4 - n) }, (_, i) => <li key={`open${i}`} className="open"><span className="gl-seat-name">Open seat<small>Waiting for a friend to join</small></span></li>)}
+          </ul>
+          <p className="muted small">Win at 15 fame. The bank gets {each} of each gem for {Math.max(2, n)} players, plus 5 moonstones. Turn order is shuffled when the game starts.</p>
+          {error && <p className="error" role="alert">{error}</p>}
+        </section>
+      </main>
+      {host && (
+        <footer className="og-foot">
+          <button className="btn ghost sm" onClick={() => leaveRoom(true)}>Close room</button>
+          <button className="btn primary grow" disabled={n < 2} onClick={() => act(glintHost({ type: "start" }))}>{n < 2 ? "Waiting for a second player" : `Start game · ${n} players`}</button>
+        </footer>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the table
+function Table({ v, host, status }: { v: GlintView; host: boolean; status?: string | null }) {
+  const compact = useCompact();
+  const { act, error, busy, clear } = useAct();
+  const me = v.players.find((p) => p.id === v.you);
+  const myTurn = !!me && v.turn === me.id && v.phase === "play";
+  const free = myTurn && !v.pending;
+  const current = v.players.find((p) => p.id === v.turn);
+  const [sel, setSel] = useState<Colour[]>([]);
+  const [picked, setPicked] = useState<Picked>(null);
+  const [showResults, setShowResults] = useState(true);
+  const [tab, setTab] = useState<"bank" | "patrons" | "players">("bank");
+  const [menu, setMenu] = useState(false);
+
+  useEffect(() => { setSel([]); setPicked(null); clear(); }, [v.turn, v.phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const open = COLOURS.filter((c) => v.bank[c] > 0).length;
+  const validTake = (sel.length === 2 && sel[0] === sel[1] && v.bank[sel[0]] >= 4) || (new Set(sel).size === sel.length && sel.length > 0 && sel.length === Math.min(3, open));
+  const tapGem = (g: Gem) => {
+    if (!free || g === "moon" || v.bank[g] < 1) return;
+    const c = g as Colour;
+    setSel((s) => {
+      if (s.length === 1 && s[0] === c) return v.bank[c] >= 4 ? [c, c] : [];
+      if (s.length === 2 && s[0] === s[1]) return s[0] === c ? [c] : [c];
+      if (s.includes(c)) return s.filter((x) => x !== c);
+      return s.length < 3 ? [...s, c] : s;
+    });
+  };
+  const take = async () => { if (await act(glintMove({ type: "take", gems: sel }))) setSel([]); };
+
+  const banner = v.phase === "over" ? null
+    : myTurn ? (v.pending?.kind === "discard" ? `Give back ${v.pending.n} gem${v.pending.n > 1 ? "s" : ""}` : v.pending?.kind === "patron" ? "Pick who visits you" : "Your turn")
+    : current ? `${current.name}'s turn` : "";
+  const last = v.log[v.log.length - 1];
+
+  const takeHint = !free ? null : sel.length === 0 ? (compact ? "Pick 3 gems, or a card." : "Tap 3 different gems in the bank, or one twice for 2 of a kind (needs 4+). Or tap a card.")
+    : sel.length === 2 && sel[0] === sel[1] ? `Taking 2 ${GEM_NAME[sel[0]].toLowerCase()}` : `Taking ${sel.map((g) => GEM_NAME[g].toLowerCase()).join(", ")}`;
+
+  const bank = (
+    <div className="gl-bank" aria-label="Gem bank">
+      {GEMS.map((g) => {
+        const n = v.bank[g];
+        const on = sel.filter((x) => x === g).length;
+        return (
+          <button key={g} className={`gl-bank-gem ${on ? "on" : ""}`} disabled={!free || g === "moon" || n < 1} onClick={() => tapGem(g)}
+            aria-pressed={g === "moon" ? undefined : on > 0} aria-label={`${GEM_NAME[g]}, ${n} left${on ? `, ${on} picked` : ""}`}>
+            <GemIcon g={g} loose size="2.6em" />
+            <span className="gl-bank-n">{n}<small>{GEM_NAME[g]}</small></span>
+            {on > 0 && <span className="gl-pick">{on > 1 ? "×2" : "✓"}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const patrons = <div className="gl-patrons" aria-label="Patrons">{v.patrons.map((p) => <PatronTile key={p.id} p={p} small={compact} />)}</div>;
+
+  const market = (
+    <div className="gl-market" aria-label="Market">
+      {TIERS.map((t) => (
+        <div className="gl-row" key={t}>
+          <button className="gl-card deck" onClick={() => setPicked({ tier: t })} disabled={!v.decks[t]} aria-label={`${TIER_NAME[t]} deck, ${v.decks[t]} left${free ? ". Hold one face down" : ""}`}>
+            <CardBack tier={t} count={v.decks[t]} />
+          </button>
+          {v.market[t].map((c, i) => c
+            ? <button key={c.id} className={`gl-card ${me && payFor(me, c) ? "can" : ""}`} onClick={() => setPicked({ card: c, from: "market" })} aria-label={cardLabel(c)}><CardFace card={c} /></button>
+            : <span key={`e${i}`} className="gl-card empty" />)}
+        </div>
+      ))}
+    </div>
+  );
+
+  const players = (
+    <div className="gl-players" aria-label="Players">
+      {v.players.map((p, i) => (
+        <PlayerPanel key={p.id} p={p} v={v} first={i === 0} onCard={(c) => setPicked({ card: c, from: p.id === v.you ? "mine" : "other" })} />
+      ))}
+    </div>
+  );
+
+  const mine = me && (
+    <section className="gl-mine" aria-label="Your gems and stalls">
+      <div className="gl-mine-block">
+        <span className="tag">Your gems · {sum(me.gems)} of {MAX_GEMS}</span>
+        <div className="gl-mine-gems">{GEMS.map((g) => <span key={g} className={me.gems[g] ? "" : "dim"} aria-label={`${me.gems[g]} ${GEM_NAME[g]}`}><GemIcon g={g} loose size="2.2em" /><b>{me.gems[g]}</b></span>)}</div>
+      </div>
+      <div className="gl-mine-block">
+        <span className="tag">Your stalls · off every buy</span>
+        <div className="gl-mine-stalls">{COLOURS.map((c) => <Stall key={c} c={c} n={me.bonus[c]} dim={!me.bonus[c]} />)}</div>
+      </div>
+      <div className="gl-mine-block">
+        <span className="tag">Holding · {me.held.length} of 3</span>
+        <div className="gl-mine-held">
+          {me.held.map((c, i) => "hidden" in c ? <span key={i} className="gl-card mini"><CardBack tier={c.tier} /></span>
+            : <button key={c.id} className={`gl-card mini ${payFor(me, c) ? "can" : ""}`} onClick={() => setPicked({ card: c, from: "mine" })} aria-label={`Held: ${cardLabel(c)}`}><CardFace card={c} /></button>)}
+          {Array.from({ length: 3 - me.held.length }, (_, i) => <span key={`h${i}`} className="gl-card mini slot" />)}
+        </div>
+      </div>
+      <div className="gl-act">
+        {v.phase === "over" ? <button className="btn gl-btn" onClick={() => setShowResults(true)}>See the results</button>
+          : free ? (
+            <>
+              <span className="gl-act-hint">{takeHint}</span>
+              <span className="row">
+                <button className="btn gl-btn grow" disabled={!validTake || busy} onClick={take}>Take gems</button>
+                {sel.length > 0 && <button className="btn ghost sm" onClick={() => setSel([])}>Clear</button>}
+                {v.canPass && <button className="btn ghost sm" onClick={() => act(glintMove({ type: "pass" }))}>Pass</button>}
+              </span>
+            </>
+          ) : myTurn ? <span className="gl-act-hint">Finish your choice above.</span>
+          : <span className="gl-act-hint">{current ? `${current.name} is playing${v.waitingOn ? " (choosing)" : ""}…` : ""} You can look at any card.</span>}
+        {error && <p className="error small" role="alert">{error}</p>}
+      </div>
+    </section>
+  );
+
+  return (
+    <div className={`gl ${compact ? "compact" : ""}`}>
+      <header className="gl-top">
+        <span className="gl-brand">Glint</span>
+        <span className="gl-sub">Room {v.code} · Round {v.round}</span>
+        {!compact && last && <span className="gl-last" aria-live="polite">{last.text}</span>}
+        <span className="grow" />
+        {banner && <span className={`gl-turn ${myTurn ? "mine" : ""}`}>{banner}</span>}
+        <span className="gl-menu-wrap">
+          <button className="btn ghost sm" onClick={() => setMenu((m) => !m)} aria-expanded={menu}>{host ? "Host" : "Menu"}</button>
+          {menu && (
+            <span className="gl-menu" role="menu">
+              {host && v.phase === "play" && current && <button role="menuitem" onClick={() => { setMenu(false); if (window.confirm(`Skip ${current.name}'s turn?`)) act(glintHost({ type: "skipTurn" })); }}>Skip {current.name}'s turn</button>}
+              {host && v.phase === "play" && <button role="menuitem" onClick={() => { setMenu(false); if (window.confirm("End the game now? Fame counts as it stands.")) act(glintHost({ type: "end" })); }}>End the game now</button>}
+              <button role="menuitem" onClick={() => { setMenu(false); leaveRoom(host); }}>{host ? "Close room" : "Leave game"}</button>
+            </span>
+          )}
+        </span>
+      </header>
+      {status && <p className="og-status" role="status">{status}</p>}
+      {v.lastRound && v.phase === "play" && <p className="gl-banner" role="status"><b>Last round.</b> Someone reached 15 fame: the round finishes, then the night ends.</p>}
+      {compact ? (
+        <main className="gl-main">
+          {market}
+          <aside className="gl-side">
+            <div className="gl-tabs" role="tablist">
+              {(["bank", "patrons", "players"] as const).map((k) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{k[0].toUpperCase() + k.slice(1)}</button>)}
+            </div>
+            <div className="gl-tab-body">{tab === "bank" ? bank : tab === "patrons" ? patrons : players}</div>
+            {mine}
+          </aside>
+        </main>
+      ) : (
+        <>
+          <main className="gl-main">
+            {players}
+            <div className="gl-centre">{patrons}{market}</div>
+            {bank}
+          </main>
+          {mine}
+        </>
+      )}
+      {picked && <PickDialog v={v} me={me} picked={picked} free={free} onClose={() => setPicked(null)} act={act} busy={busy} error={error} />}
+      {myTurn && v.pending?.kind === "discard" && me && <DiscardDialog n={v.pending.n} me={me} act={act} busy={busy} error={error} />}
+      {myTurn && v.pending?.kind === "patron" && <PatronDialog v={v} options={v.pending.options} act={act} busy={busy} />}
+      {v.phase === "over" && showResults && <Results v={v} host={host} onTable={() => setShowResults(false)} act={act} />}
+    </div>
+  );
+}
+
+function PlayerPanel({ p, v, first, onCard }: { p: SeatView; v: GlintView; first: boolean; onCard: (c: Card) => void }) {
+  const turn = v.turn === p.id;
+  return (
+    <section className={`gl-player ${turn ? "turn" : ""} ${p.id === v.you ? "me" : ""} ${p.connected ? "" : "away"}`} aria-label={`${p.name}, ${p.fame} fame`}>
+      <div className="gl-player-head">
+        <Avatar name={p.name} index={seatIndex(v, p.id)} size={32} />
+        <span className="gl-player-name">{p.name}{p.id === v.you ? " (you)" : ""}<small>{turn ? "Playing now" : !p.connected ? "Away" : first ? "First player" : ""}</small></span>
+        <span className="gl-fame">{p.fame}<small>fame</small></span>
+      </div>
+      <div className="gl-player-line"><span className="tag">Gems</span>{GEMS.map((g) => <span key={g} className={`gl-mini-gem ${p.gems[g] ? "" : "dim"}`}><GemIcon g={g} size="1.15em" />{p.gems[g]}</span>)}</div>
+      <div className="gl-player-line"><span className="tag">Stalls</span>{COLOURS.map((c) => <Stall key={c} c={c} n={p.bonus[c]} dim={!p.bonus[c]} />)}</div>
+      {(p.held.length > 0 || p.patrons.length > 0) && (
+        <div className="gl-player-line">
+          {p.held.length > 0 && <span className="tag">Holding</span>}
+          {p.held.map((c, i) => "hidden" in c ? <span key={i} className="gl-held-chip" title={`A ${TIER_NAME[c.tier].toLowerCase()}, face down`}>{NUMERAL[c.tier]}</span>
+            : <button key={c.id} className="gl-held-chip" style={{ background: `var(--gl-${c.bonus})` }} onClick={() => onCard(c)} aria-label={`${p.name} holds: ${cardLabel(c)}`}>{c.fame || ""}</button>)}
+          {p.patrons.map((x) => <span key={x.id} className="gl-patron-chip" title={x.name}>{x.name.split(" ").pop()}</span>)}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- dialogs
+function Dialog({ title, children, onClose }: { title: string; children: React.ReactNode; onClose?: () => void }) {
+  useEffect(() => {
+    if (!onClose) return;
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    addEventListener("keydown", k);
+    return () => removeEventListener("keydown", k);
+  }, [onClose]);
+  return (
+    <div className="gl-scrim" onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}>
+      <div className="gl-dialog" role="dialog" aria-modal="true" aria-label={title}>{children}</div>
+    </div>
+  );
+}
+
+function PickDialog({ v, me, picked, free, onClose, act, busy, error }: { v: GlintView; me?: SeatView; picked: NonNullable<Picked>; free: boolean; onClose: () => void; act: (p: Promise<Ack>) => Promise<boolean>; busy: boolean; error: string }) {
+  const canHold = !!me && me.held.length < 3;
+  const run = async (p: Promise<Ack>) => { if (await act(p)) onClose(); };
+  if ("tier" in picked) {
+    const t = picked.tier;
+    return (
+      <Dialog title={`${TIER_NAME[t]} deck`} onClose={onClose}>
+        <div className="gl-dialog-body">
+          <span className="gl-card big"><CardBack tier={t} count={v.decks[t]} /></span>
+          <div className="gl-dialog-text">
+            <h2>Hold a {TIER_NAME[t].toLowerCase()} face down</h2>
+            <p>Draw the top card of this deck without showing anyone, keep it for later, and take a moonstone{v.bank.moon ? "" : " (the bank has none left)"}.</p>
+            {!free && <p className="muted">You can do this on your turn.</p>}
+            {free && !canHold && <p className="muted">You're already holding 3 cards.</p>}
+            {error && <p className="error" role="alert">{error}</p>}
+            <div className="gl-dialog-btns">
+              <button className="btn gl-btn" disabled={!free || !canHold || busy} onClick={() => run(glintMove({ type: "hold", tier: t }))}>Hold one</button>
+              <button className="btn ghost sm" onClick={onClose}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      </Dialog>
+    );
+  }
+  const { card, from } = picked;
+  const pay = me ? payFor(me, card) : null;
+  const off = me ? Object.fromEntries(COLOURS.map((c) => [c, Math.min(me.bonus[c], card.cost[c] ?? 0)])) as Record<Colour, number> : null;
+  const offWords = off ? gemWords(off) : "";
+  const mineOrMarket = from === "market" || from === "mine";
+  return (
+    <Dialog title={cardLabel(card)} onClose={onClose}>
+      <div className="gl-dialog-body">
+        <span className="gl-card big"><CardFace card={card} /></span>
+        <div className="gl-dialog-text">
+          <h2>{GEM_NAME[card.bonus]} {TIER_NAME[card.tier].toLowerCase()} · {card.fame} fame</h2>
+          <p>Gives you a {GEM_NAME[card.bonus].toLowerCase()} stall: 1 {GEM_NAME[card.bonus].toLowerCase()} off every buy, for the rest of the game.</p>
+          <div className="gl-sum">
+            <span>Costs {costList(card).map(([c, n]) => `${n} ${GEM_NAME[c].toLowerCase()}`).join(", ")}</span>
+            {me && offWords && <span className="good">Your stalls take off {offWords}</span>}
+            {me && (pay ? <span>You pay: {sum(pay) ? gemWords(pay) : "nothing"}</span> : <span className="bad">You can't afford it yet.</span>)}
+          </div>
+          {from === "other" && <p className="muted">Another player is holding this card.</p>}
+          {mineOrMarket && !free && <p className="muted">You can buy or hold on your turn.</p>}
+          {error && <p className="error" role="alert">{error}</p>}
+          <div className="gl-dialog-btns">
+            {mineOrMarket && <button className="btn gl-btn" disabled={!free || !pay || busy} onClick={() => run(glintMove({ type: "buy", card: card.id }))}>Open this stall</button>}
+            {from === "market" && <button className="btn ghost sm" disabled={!free || !canHold || busy} onClick={() => run(glintMove({ type: "hold", card: card.id }))}>{canHold ? `Hold it${v.bank.moon ? " · take 1 moonstone" : ""}` : "Holding 3 already"}</button>}
+            <button className="btn ghost sm" onClick={onClose}>{mineOrMarket ? "Cancel" : "Close"}</button>
+          </div>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+function DiscardDialog({ n, me, act, busy, error }: { n: number; me: SeatView; act: (p: Promise<Ack>) => Promise<boolean>; busy: boolean; error: string }) {
+  const [back, setBack] = useState<Gem[]>([]);
+  const count = (g: Gem) => back.filter((x) => x === g).length;
+  const add = (g: Gem) => { if (back.length < n && me.gems[g] - count(g) > 0) setBack([...back, g]); };
+  const undo = (g: Gem) => { const i = back.lastIndexOf(g); if (i >= 0) setBack(back.filter((_, j) => j !== i)); };
+  return (
+    <Dialog title={`Give back ${n} gems`}>
+      <div className="gl-dialog-col">
+        <h2>Give back {n} gem{n > 1 ? "s" : ""}</h2>
+        <p>You can carry {MAX_GEMS}. Tap a gem to put it back in the bank.</p>
+        <div className="gl-give">
+          {GEMS.filter((g) => me.gems[g]).map((g) => (
+            <span key={g} className={`gl-give-gem ${count(g) ? "on" : ""}`}>
+              <button onClick={() => add(g)} disabled={back.length >= n || me.gems[g] - count(g) < 1} aria-label={`Give back a ${GEM_NAME[g]}`}><GemIcon g={g} loose size="2.6em" /><b>{me.gems[g] - count(g)}</b></button>
+              {count(g) > 0 ? <button className="gl-undo" onClick={() => undo(g)} aria-label={`Keep a ${GEM_NAME[g]}`}>{count(g)} going back · undo</button> : <small>keep</small>}
+            </span>
+          ))}
+        </div>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="gl-dialog-btns">
+          <span className="grow gl-strong">{sum(me.gems)} → {sum(me.gems) - back.length} gems</span>
+          <button className="btn gl-btn" disabled={back.length !== n || busy} onClick={() => act(glintMove({ type: "discard", gems: back }))}>Give back and end turn</button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+function PatronDialog({ v, options, act, busy }: { v: GlintView; options: string[]; act: (p: Promise<Ack>) => Promise<boolean>; busy: boolean }) {
+  const list = v.patrons.filter((p) => options.includes(p.id));
+  return (
+    <Dialog title="Pick who visits you">
+      <div className="gl-dialog-col">
+        <h2>Pick who visits you</h2>
+        <p>Only one patron visits per turn. The other stays on the table for anyone.</p>
+        <div className="gl-patron-pick">{list.map((p) => <button key={p.id} disabled={busy} onClick={() => act(glintMove({ type: "patron", id: p.id }))}><PatronTile p={p} /></button>)}</div>
+      </div>
+    </Dialog>
+  );
+}
+
+function Results({ v, host, onTable, act }: { v: GlintView; host: boolean; onTable: () => void; act: (p: Promise<Ack>) => Promise<boolean> }) {
+  const ranked = useMemo(() => [...v.players].sort((a, b) => b.fame - a.fame || a.cards - b.cards), [v.players]);
+  const winners = v.players.filter((p) => v.winners.includes(p.id));
+  const w = winners[0];
+  return (
+    <div className="gl-scrim solid">
+      <div className="gl-results" role="dialog" aria-modal="true" aria-label="Results">
+        <section className="gl-winner">
+          <span className="tag gold">{winners.length > 1 ? "The night's winners" : "The night's winner"}</span>
+          {w && <Avatar name={w.name} index={seatIndex(v, w.id)} size={84} />}
+          <h1>{winners.map((p) => p.name).join(" & ")}</h1>
+          {w && <span className="gl-strong gold">{w.fame} fame</span>}
+          {w && <span>{w.cards} stalls · {w.patrons.length} patron{w.patrons.length === 1 ? "" : "s"}{w.patrons.length ? ` (${w.patrons.map((p) => p.name).join(", ")})` : ""}</span>}
+          <span className="muted small">Tie on fame? Whoever opened fewer stalls wins. Still tied: a shared win.</span>
+        </section>
+        <section className="gl-ranks">
+          <span className="tag">Final fame</span>
+          {ranked.map((p, i) => (
+            <div key={p.id} className={`gl-rank ${p.id === v.you ? "me" : ""}`}>
+              <span className="gl-rank-n">{i + 1}</span>
+              <Avatar name={p.name} index={seatIndex(v, p.id)} size={40} />
+              <span className="gl-player-name">{p.name}{p.id === v.you ? " (you)" : ""}<small>{p.cards} stalls · {p.patrons.length} patron{p.patrons.length === 1 ? "" : "s"}</small></span>
+              <span className="gl-rank-stalls">{COLOURS.map((c) => <Stall key={c} c={c} n={p.bonus[c]} />)}</span>
+              <span className="gl-fame big">{p.fame}</span>
+            </div>
+          ))}
+          <div className="gl-dialog-btns">
+            <button className="btn ghost sm" onClick={() => leaveRoom(host)}>{host ? "Close room" : "Back to games"}</button>
+            <button className="btn ghost sm" onClick={onTable}>See the final table</button>
+            {host ? <button className="btn gl-btn grow" onClick={() => act(glintHost({ type: "newGame" }))}>Play again · same room</button>
+              : <span className="muted small grow">The host can start another game.</span>}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

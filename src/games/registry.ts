@@ -4,6 +4,7 @@ import type { ComponentType } from "react";
 import type { PlayMode } from "../../shared/types";
 import { OffScriptArt } from "./offscript/Art";
 import { SoonArt } from "./SoonArt";
+import { GlintArt } from "./glint/art";
 
 export interface GameInfo {
   id: string;
@@ -31,7 +32,18 @@ export const GAMES: GameInfo[] = [
     ready: true,
     Art: OffScriptArt,
   },
-  { id: "game-two", name: "Game two", pitch: "Your next party game goes here.", steps: [], players: [3, 20], minutes: 15, colour: "#ffdb58", modes: ["online"], ready: false, Art: SoonArt },
+  {
+    id: "glint",
+    name: "Glint",
+    pitch: "Trade gems at the night bazaar. First to 15 fame ends the night.",
+    steps: ["Take gems from the bank", "Open stalls: each one is a gem you keep forever", "First to 15 fame ends the night. Most fame wins"],
+    players: [2, 4],
+    minutes: 30,
+    colour: "#ffdb58",
+    modes: ["online"],
+    ready: true,
+    Art: GlintArt,
+  },
   { id: "game-three", name: "Game three", pitch: "And another one after that.", steps: [], players: [3, 20], minutes: 15, colour: "#4ecdc4", modes: ["online"], ready: false, Art: SoonArt },
 ];
 

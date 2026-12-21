@@ -46,8 +46,9 @@ export function Home() {
 
   const g = game!;
   if (view.at === "game") {
+    const onlineOnly = !g.modes.includes("tv");
     const make = () => {
-      if (mode === "online") return go({ at: "name", game: g.id });
+      if (mode === "online" || onlineOnly) return go({ at: "name", game: g.id });
       unlockAudio();
       startHost(false, { mode: "tv" });
       setMode("host");
@@ -65,10 +66,12 @@ export function Home() {
           {notice}
           <span className="tag" id="mode-label">How are you playing?</span>
           <div className="mode-pick" role="radiogroup" aria-labelledby="mode-label">
-            <ModeTile on={mode === "online"} onPick={() => setPlayMode("online")} icon={<Globe size={22} />} title="Online" text="Each on your own screen, from anywhere" />
-            <ModeTile on={mode === "tv"} onPick={() => setPlayMode("tv")} icon={<Tv size={22} />} title="One TV" text="Same room: this screen on the TV, phones join" />
+            <ModeTile on={mode === "online" || onlineOnly} onPick={() => setPlayMode("online")} icon={<Globe size={22} />} title="Online" text="Each on your own screen, from anywhere" />
+            {onlineOnly
+              ? <ModeTile on={false} disabled onPick={() => {}} icon={<Tv size={22} />} title="One TV" text="Not for this game: everyone needs their own table view" />
+              : <ModeTile on={mode === "tv"} onPick={() => setPlayMode("tv")} icon={<Tv size={22} />} title="One TV" text="Same room: this screen on the TV, phones join" />}
           </div>
-          <button className="btn primary" onClick={make}>{mode === "online" ? "Make a room" : "Host on this screen"}</button>
+          <button className="btn primary" onClick={make}>{mode === "online" || onlineOnly ? "Make a room" : "Host on this screen"}</button>
           <button className="btn ghost" onClick={() => go({ at: "join", game: g.id })}>Join a friend's room</button>
         </section>
       </main>
@@ -94,9 +97,9 @@ function GameCard({ g, onOpen }: { g: GameInfo; onOpen: () => void }) {
     : <div className="block game-card" style={{ background: g.colour }} aria-disabled="true">{body}</div>;
 }
 
-function ModeTile({ on, onPick, icon, title, text }: { on: boolean; onPick: () => void; icon: React.ReactNode; title: string; text: string }) {
+function ModeTile({ on, onPick, icon, title, text, disabled }: { on: boolean; onPick: () => void; icon: React.ReactNode; title: string; text: string; disabled?: boolean }) {
   return (
-    <button role="radio" aria-checked={on} className={`mode-tile ${on ? "on" : ""}`} onClick={onPick}>
+    <button role="radio" aria-checked={on} className={`mode-tile ${on ? "on" : ""}`} onClick={onPick} disabled={disabled}>
       {on && <span className="mode-check"><Check /></span>}
       {icon}
       <span className="mode-title">{title}</span>
@@ -109,7 +112,7 @@ function ModeTile({ on, onPick, icon, title, text }: { on: boolean; onPick: () =
 function SavedRoom() {
   const [saved, setSaved] = useState(savedRoomInfo);
   if (!saved) return null;
-  const g = GAMES[0];
+  const g = gameById(saved.game) ?? GAMES[0];
   const back = () => { unlockAudio(); startHost(true); setMode("host"); };
   const close = () => { forgetSavedRoom(); setSaved(null); };
   return (
@@ -131,7 +134,7 @@ function HostName({ g, onBack }: { g: GameInfo; onBack: () => void }) {
     if (!name.trim()) return;
     unlockAudio();
     goFullscreenLandscape();
-    startHost(false, { mode: "online", hostName: name.trim() });
+    startHost(false, { mode: "online", hostName: name.trim(), game: g.id === "glint" ? "glint" : "offscript" });
     setMode("host");
   };
   return (

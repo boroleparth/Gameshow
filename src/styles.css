@@ -506,6 +506,7 @@ button.game-card:active { transform: translate(3px, 3px); box-shadow: 2px 2px 0 
   position: relative; text-align: left; font-family: var(--body); cursor: pointer; padding: 12px; border-radius: 20px;
   display: flex; flex-direction: column; gap: 4px; background: transparent; color: var(--cream); border: 3px solid rgba(244, 241, 234, 0.35);
 }
+.mode-tile:disabled { opacity: 0.6; border-style: dashed; cursor: default; }
 .mode-tile.on { background: var(--cream); color: var(--ink); border-color: var(--ink); box-shadow: 4px 4px 0 var(--yellow); }
 .mode-title { font: 600 1.2rem var(--head); }
 .mode-text { font-weight: 700; font-size: 0.82rem; line-height: 1.25; color: var(--muted); }

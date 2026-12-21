@@ -18,10 +18,13 @@
     "relay:deploy": "cd relay && wrangler deploy",
     "test:update": "node scripts/update-test.mjs",
     "test:online": "VITE_PEER_HOST=127.0.0.1 VITE_PEER_PORT=9000 VITE_PEER_SECURE=false BASE=/Gameshow/ vite build --outDir dist-test --emptyOutDir && node scripts/online-test.mjs",
-    "test:online:relay": "VITE_RELAY_URL=ws://127.0.0.1:8787 BASE=/Gameshow/ vite build --outDir dist-test --emptyOutDir && RELAY=1 node scripts/online-test.mjs"
+    "test:online:relay": "VITE_RELAY_URL=ws://127.0.0.1:8787 BASE=/Gameshow/ vite build --outDir dist-test --emptyOutDir && RELAY=1 node scripts/online-test.mjs",
+    "test:glint": "VITE_PEER_HOST=127.0.0.1 VITE_PEER_PORT=9000 VITE_PEER_SECURE=false BASE=/Gameshow/ vite build --outDir dist-test --emptyOutDir && node scripts/glint-test.mjs",
+    "test:glint:relay": "VITE_RELAY_URL=ws://127.0.0.1:8787 BASE=/Gameshow/ vite build --outDir dist-test --emptyOutDir && RELAY=1 node scripts/glint-test.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261210.1",
+    "@fontsource/cinzel": "^5.3.1",
     "@fontsource/fredoka": "^5.3.1",
     "@fontsource/nunito": "^5.3.1",
     "@types/node": "^26.6.12",

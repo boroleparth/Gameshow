@@ -1,4 +1,6 @@
 // Types shared by the server and the app.
+import type { GlintHostAction, GlintView } from "./glint/types";
+import type { Move } from "./glint/game";
 
 export type AnswerType =
   | "person-in-room" | "number" | "object" | "place" | "action" | "food"
@@ -158,6 +160,7 @@ export interface PlayerState {
   me: PlayerView;
   v?: string; // the laptop's app version: phones on an older one update themselves
   table?: TableView; // online rooms only: the shared screen everyone sees
+  glint?: GlintView; // Glint rooms: the whole table as this player may see it
 }
 
 /** Online rooms: what every player sees on the shared side of their screen. Never holds the imposter before Show imposter. */
@@ -187,7 +190,9 @@ export type Request =
   | { type: "resume"; playerId: string; token: string }
   | { type: "lock"; roundId: string; answer?: string } // online rooms send the answer, shown to everyone at Reveal
   | { type: "vote"; roundId: string; target: string }
-  | { type: "leave" };
+  | { type: "leave" }
+  | { type: "glint"; move: Move }                 // Glint: a move by the player whose turn it is
+  | { type: "glintHost"; action: GlintHostAction }; // Glint: the host's buttons
 
 export type ToHost = { t: "req"; id: number; req: Request };
 
