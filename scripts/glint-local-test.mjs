@@ -22,7 +22,7 @@ const errors = [];
 
 try {
   await new Promise((res, rej) => {
-    const p = spawn("npx", ["vite", "preview", "--outDir", "dist-test", "--host", "127.0.0.1", "--port", "4174", "--strictPort"], { detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, BASE: "/Gameshow/" } });
+    const p = spawn("npx", ["vite", "preview", "--outDir", "dist-test", "--host", "127.0.0.1", "--port", "4174", "--strictPort", "--bypass-lock"], { detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, BASE: "/Gameshow/" } });
     procs.push(p);
     const t = setTimeout(() => rej(new Error("vite preview did not start")), 30000);
     const on = (d) => { if (String(d).includes("4174")) { clearTimeout(t); res(); } };
