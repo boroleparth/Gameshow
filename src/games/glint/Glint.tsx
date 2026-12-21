@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PlayerState } from "../../../shared/types";
 import type { BuyEvent, GlintView, SeatView } from "../../../shared/glint/types";
-import { COLOURS, GEMS, type Card, type Colour, type Gem, type Tier } from "../../../shared/glint/cards";
+import { COLOURS, GEMS, type Card, type Colour, type Gem, type Patron, type Tier } from "../../../shared/glint/cards";
 import { glintHost, glintMove, leave } from "../../net/phone";
 import { closeRoom } from "../../net/host";
 import { setMode } from "../../mode";
@@ -80,7 +80,7 @@ const Tallies = ({ p, big }: { p: SeatView; big?: boolean }) => (
 );
 
 // ---------------------------------------------------------------- flying cards and gems
-type Fly = { id: number; from: DOMRect; to: DOMRect; delay: number; card?: Card; gem?: Gem };
+type Fly = { id: number; from: DOMRect; to: DOMRect; delay: number; card?: Card; gem?: Gem; patron?: Patron };
 let flyId = 0;
 
 /** The on-screen box of the first visible match, looking in your own panel first. */
@@ -121,18 +121,20 @@ function Flyer({ f, done }: { f: Fly; done: () => void }) {
     const el = ref.current!;
     const dx = f.to.left + f.to.width / 2 - (f.from.left + f.from.width / 2);
     const dy = f.to.top + f.to.height / 2 - (f.from.top + f.from.height / 2);
-    const s = f.card ? Math.max(0.15, Math.min(f.to.width / f.from.width, f.to.height / f.from.height)) : 1;
-    const lift = f.card ? -Math.min(80, Math.abs(dy) * 0.3 + 30) : -40;
+    const big = f.card || f.patron;
+    const s = big ? Math.max(0.15, Math.min(f.to.width / f.from.width, f.to.height / f.from.height)) : 1;
+    const lift = big ? -Math.min(80, Math.abs(dy) * 0.3 + 30) : -40;
     const a = el.animate([
       { transform: "translate(0, 0) scale(1) rotate(0)", opacity: 1 },
-      { transform: `translate(${dx * 0.5}px, ${dy * 0.5 + lift}px) scale(${f.card ? 1.08 : 1.15}) rotate(${f.card ? -6 : 0}deg)`, opacity: 1, offset: 0.45 },
-      { transform: `translate(${dx}px, ${dy}px) scale(${s}) rotate(0)`, opacity: f.card ? 0.4 : 0.2 },
-    ], { duration: f.card ? 720 : 560, delay: f.delay, easing: "cubic-bezier(.45,0,.25,1)", fill: "both" });
+      { transform: `translate(${dx * 0.5}px, ${dy * 0.5 + lift}px) scale(${big ? 1.08 : 1.15}) rotate(${big ? -6 : 0}deg)`, opacity: 1, offset: 0.45 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${s}) rotate(0)`, opacity: big ? 0.4 : 0.2 },
+    ], { duration: f.patron ? 900 : f.card ? 720 : 560, delay: f.delay, easing: "cubic-bezier(.45,0,.25,1)", fill: "both" });
     a.onfinish = done;
     a.oncancel = done;
     return () => a.cancel();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const box = { left: f.from.left, top: f.from.top, width: f.from.width, height: f.from.height };
+  if (f.patron) return <div ref={ref} className="gl-fly gl-fly-patron" style={box} aria-hidden="true"><PatronTile p={f.patron} /></div>;
   return f.card
     ? <div ref={ref} className="gl-fly gl-card" style={{ ...box, ["--cw" as string]: `${f.from.width}px` }} aria-hidden="true"><CardFace card={f.card} /></div>
     : <div ref={ref} className="gl-fly" style={box} aria-hidden="true"><GemIcon g={f.gem!} size="100%" /></div>;
@@ -245,6 +247,26 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
   const [tab, setTab] = useState<"bank" | "patrons" | "players">("bank");
   const [menu, setMenu] = useState(false);
   const [flies, setFlies] = useState<Fly[]>([]);
+  // Patrons: remember where each tile sat, so a visiting patron can fly from there to its new player.
+  const patronRects = useRef(new Map<string, DOMRect>());
+  const patronOwner = useRef(new Map(v.players.flatMap((p) => p.patrons.map((x) => [x.id, p.id] as [string, string]))));
+  useLayoutEffect(() => {
+    const owners = new Map(v.players.flatMap((p) => p.patrons.map((x) => [x.id, p.id] as [string, string])));
+    const add: Fly[] = [];
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      for (const [id, who] of owners) {
+        if (patronOwner.current.has(id)) continue;
+        const pat = v.players.find((p) => p.id === who)!.patrons.find((x) => x.id === id)!;
+        const from = patronRects.current.get(id) ?? rectOf(".gl-tabs [role=tab]:nth-child(2)");
+        const to = rectOf(`[data-seat="${who}"] .gl-patron-chip`, `[data-seat="${who}"]`, ".gl-tabs [role=tab]:nth-child(3)");
+        if (from && to) add.push({ id: ++flyId, from, to, delay: v.lastBuy?.who === who ? 600 : 0, patron: pat });
+      }
+    }
+    patronOwner.current = owners;
+    if (add.length) setFlies((f) => [...f, ...add]);
+    patronRects.current = new Map();
+    document.querySelectorAll<HTMLElement>("[data-patron]").forEach((el) => { const r = el.getBoundingClientRect(); if (r.width) patronRects.current.set(el.dataset.patron!, r); });
+  });
   // A quick "Your turn" prompt whenever the turn comes round to you.
   const [prompt, setPrompt] = useState(0);
   const lastTurn = useRef<string | null>(null);
@@ -343,7 +365,7 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
     </div>
   );
 
-  const patrons = <div className="gl-patrons" aria-label="Patrons">{v.patrons.map((p) => <PatronTile key={p.id} p={p} small={compact} />)}</div>;
+  const patrons = <div className="gl-patrons" aria-label="Patrons">{v.patrons.map((p) => <span key={p.id} data-patron={p.id} className="gl-patron-slot"><PatronTile p={p} small={compact} /></span>)}</div>;
 
   const market = (
     <div className="gl-market" aria-label="Market">
