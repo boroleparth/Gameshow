@@ -243,6 +243,15 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
   const [tab, setTab] = useState<"bank" | "patrons" | "players">("bank");
   const [menu, setMenu] = useState(false);
   const [flies, setFlies] = useState<Fly[]>([]);
+  // A quick "Your turn" prompt whenever the turn comes round to you.
+  const [prompt, setPrompt] = useState(0);
+  const lastTurn = useRef<string | null>(null);
+  useEffect(() => {
+    const now = v.phase === "play" ? v.turn : null;
+    if (now && now === v.you && lastTurn.current !== now) setPrompt((n) => n + 1);
+    lastTurn.current = now;
+  }, [v.turn, v.phase, v.you]);
+  useEffect(() => { if (!prompt) return; const t = setTimeout(() => setPrompt(0), 1600); return () => clearTimeout(t); }, [prompt]);
   const seenBuy = useRef(v.lastBuy?.seq ?? 0);
 
   // Someone opened a stall: fly the card to their stalls and the gems they paid back to the bank.
@@ -398,6 +407,7 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
           {mine}
         </>
       )}
+      {prompt > 0 && <div className="gl-yourturn" key={prompt} aria-hidden="true"><span>Your turn</span></div>}
       {flies.map((f) => <Flyer key={f.id} f={f} done={() => setFlies((all) => all.filter((x) => x.id !== f.id))} />)}
       {picked && <PickDialog v={v} me={me} picked={picked} free={free} onClose={() => setPicked(null)} act={act} busy={busy} error={error} />}
       {myTurn && v.pending?.kind === "discard" && me && <DiscardDialog n={v.pending.n} me={me} act={act} busy={busy} error={error} />}
