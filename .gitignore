@@ -6,3 +6,4 @@ dist
 dist-test
 test-results
 relay/.wrangler/
+__pycache__/
