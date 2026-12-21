@@ -14,6 +14,7 @@ import { CardBack, CardFace, GEM_NAME, GemIcon, NUMERAL, PatronTile, Stall, TIER
 import "@fontsource/cinzel/600.css";
 import "@fontsource/cinzel/700.css";
 import "./glint.css";
+import { isMuted, setMuted, sfx } from "./sound";
 
 const TIERS: Tier[] = [3, 2, 1];
 const MAX_GEMS = 10;
@@ -156,6 +157,7 @@ function useAct() {
     const r = await p;
     setBusy(false);
     setError(r.ok ? "" : r.error ?? "Something went wrong.");
+    if (!r.ok) sfx("deny");
     return r.ok;
   };
   return { act, error, busy, clear: () => setError("") };
@@ -251,7 +253,43 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
     if (now && now === v.you && lastTurn.current !== now) setPrompt((n) => n + 1);
     lastTurn.current = now;
   }, [v.turn, v.phase, v.you]);
-  useEffect(() => { if (!prompt) return; const t = setTimeout(() => setPrompt(0), 1600); return () => clearTimeout(t); }, [prompt]);
+  useEffect(() => { if (!prompt) return; sfx("turn"); const t = setTimeout(() => setPrompt(0), 1600); return () => clearTimeout(t); }, [prompt]);
+
+  // ---- sounds for what happens at the table (other players' moves play softer)
+  const [muted, setMute] = useState(isMuted);
+  const level = (who: string | null) => (who && who === v.you ? 1 : 0.5);
+  const seenLog = useRef(v.log[v.log.length - 1]?.n ?? 0);
+  useEffect(() => {
+    const fresh = v.log.filter((l) => l.n > seenLog.current);
+    if (!fresh.length) return;
+    seenLog.current = fresh[fresh.length - 1].n;
+    const bought = fresh.some((l) => / opened a /.test(l.text));
+    for (const l of fresh) {
+      const took = /took (.+)\.$/.exec(l.text);
+      if (took) sfx("take", { level: level(l.who), arg: (took[1].match(/ruby|jade|sapphire|amber|amethyst/g) ?? []) as Gem[] });
+      else if (/ held /.test(l.text)) sfx("hold", { level: level(l.who) });
+      else if (/ visits /.test(l.text)) sfx("patron", { level: 1, delay: bought ? 0.75 : 0.1 });
+    }
+  }, [v.log]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const b = v.lastBuy;
+    if (!b || b.seq <= seenBuySound.current) return;
+    seenBuySound.current = b.seq;
+    sfx("buy", { level: level(b.who) });
+    sfx("pay", { level: level(b.who), delay: 0.15, arg: GEMS.flatMap((g) => Array<Gem>(b.pay[g]).fill(g)) });
+  }, [v.lastBuy?.seq]); // eslint-disable-line react-hooks/exhaustive-deps
+  const seenBuySound = useRef(v.lastBuy?.seq ?? 0);
+  const marketIds = useRef(new Set(TIERS.flatMap((t) => v.market[t].map((c) => c?.id ?? ""))));
+  useEffect(() => {
+    const now = TIERS.flatMap((t) => v.market[t].map((c) => c?.id ?? ""));
+    if (now.some((id) => id && !marketIds.current.has(id))) sfx("flip", { level: 0.7, delay: 0.4 });
+    marketIds.current = new Set(now);
+  }, [v.market]);
+  const wasLast = useRef(v.lastRound);
+  useEffect(() => { if (v.lastRound && !wasLast.current && v.phase === "play") sfx("last", { delay: 0.3 }); wasLast.current = v.lastRound; }, [v.lastRound, v.phase]);
+  const wasOver = useRef(v.phase === "over");
+  useEffect(() => { if (v.phase === "over" && !wasOver.current) sfx("win", { delay: 0.2 }); wasOver.current = v.phase === "over"; }, [v.phase]);
+  const toggleSound = () => { setMuted(!muted); setMute(!muted); if (muted) setTimeout(() => sfx("turn"), 50); };
   const seenBuy = useRef(v.lastBuy?.seq ?? 0);
 
   // Someone opened a stall: fly the card to their stalls and the gems they paid back to the bank.
@@ -370,6 +408,11 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
         {!compact && last && <span className="gl-last" aria-live="polite"><LogText text={last.text} /></span>}
         <span className="grow" />
         {banner && <span className={`gl-turn ${myTurn ? "mine" : ""}`}>{banner}</span>}
+        <button className="btn ghost sm gl-sound" onClick={toggleSound} aria-pressed={!muted} aria-label={muted ? "Sound is off. Turn it on" : "Sound is on. Turn it off"} title={muted ? "Sound off" : "Sound on"}>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" />{muted
+            ? <path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            : <path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />}</svg>
+        </button>
         <span className="gl-menu-wrap">
           <button className="btn ghost sm" onClick={() => setMenu((m) => !m)} aria-expanded={menu}>{host ? "Host" : "Menu"}</button>
           {menu && (
@@ -521,7 +564,7 @@ function PickDialog({ v, me, picked, free, onClose, act, busy, error }: { v: Gli
 function DiscardDialog({ n, me, act, busy, error }: { n: number; me: SeatView; act: (p: Promise<Ack>) => Promise<boolean>; busy: boolean; error: string }) {
   const [back, setBack] = useState<Gem[]>([]);
   const count = (g: Gem) => back.filter((x) => x === g).length;
-  const add = (g: Gem) => { if (back.length < n && me.gems[g] - count(g) > 0) setBack([...back, g]); };
+  const add = (g: Gem) => { if (back.length < n && me.gems[g] - count(g) > 0) { setBack([...back, g]); sfx("giveback", { arg: g }); } };
   const undo = (g: Gem) => { const i = back.lastIndexOf(g); if (i >= 0) setBack(back.filter((_, j) => j !== i)); };
   return (
     <Dialog title={`Give back ${n} gems`}>
