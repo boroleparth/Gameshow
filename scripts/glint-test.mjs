@@ -123,10 +123,12 @@ try {
       await shot(p, `5-give-back-${p.who === "host" ? "host" : p.who.split(" ")[0]}`);
       while (await pg.getByRole("button", { name: "Give back and end turn" }).isDisabled()) await pg.locator('.gl-give button[aria-label^="Give back"]:enabled').first().click();
       await pg.getByRole("button", { name: "Give back and end turn" }).click();
+      await pg.locator(".gl-give").waitFor({ state: "detached", timeout: 8000 }); // over the internet the answer takes a moment
       gives++;
     } else if (await pg.locator(".gl-patron-pick").count()) {
       await shot(p, "6-patron-pick");
       await pg.locator(".gl-patron-pick button").first().click();
+      await pg.locator(".gl-patron-pick").waitFor({ state: "detached", timeout: 8000 });
     } else {
       const can = pg.locator(".gl-market .gl-card.can, .gl-mine-held .gl-card.can");
       const bank = pg.locator('.gl-bank-gem:enabled');
