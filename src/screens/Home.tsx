@@ -46,8 +46,9 @@ export function Home() {
 
   const g = game!;
   if (view.at === "game") {
-    const onlineOnly = !g.modes.includes("tv");
+    const onlineOnly = !g.modes.includes("tv") && !g.oneScreen;
     const make = () => {
+      if (mode === "tv" && g.oneScreen) { unlockAudio(); goFullscreenLandscape(); setMode("local"); return; }
       if (mode === "online" || onlineOnly) return go({ at: "name", game: g.id });
       unlockAudio();
       startHost(false, { mode: "tv" });
@@ -67,11 +68,13 @@ export function Home() {
           <span className="tag" id="mode-label">How are you playing?</span>
           <div className="mode-pick" role="radiogroup" aria-labelledby="mode-label">
             <ModeTile on={mode === "online" || onlineOnly} onPick={() => setPlayMode("online")} icon={<Globe size={22} />} title="Online" text="Each on your own screen, from anywhere" />
-            {onlineOnly
+            {g.oneScreen
+              ? <ModeTile on={mode === "tv"} onPick={() => setPlayMode("tv")} icon={<Tv size={22} />} title="One screen" text="Everyone takes turns on this device, like a board game" />
+              : onlineOnly
               ? <ModeTile on={false} disabled onPick={() => {}} icon={<Tv size={22} />} title="One TV" text="Not for this game: everyone needs their own table view" />
               : <ModeTile on={mode === "tv"} onPick={() => setPlayMode("tv")} icon={<Tv size={22} />} title="One TV" text="Same room: this screen on the TV, phones join" />}
           </div>
-          <button className="btn primary" onClick={make}>{mode === "online" || onlineOnly ? "Make a room" : "Host on this screen"}</button>
+          <button className="btn primary" onClick={make}>{mode === "online" || onlineOnly ? "Make a room" : g.oneScreen ? "Set up the players" : "Host on this screen"}</button>
           <button className="btn ghost" onClick={() => go({ at: "join", game: g.id })}>Join a friend's room</button>
         </section>
       </main>

@@ -376,12 +376,13 @@ export class GlintRoom {
   }
 
   // ---------------------------------------------------------------- views
-  view(forId: string | null): GlintView {
+  /** What one player may see. showAll (one-screen mode): every held card face up. */
+  view(forId: string | null, showAll = false): GlintView {
     const pub = (id: string): PublicCard => ({ ...cardById.get(id)! });
     const seat = (s: Seat): SeatView => ({
       id: s.id, name: s.name, connected: s.connected,
       gems: { ...s.gems }, bonus: bonusesOf(s), fame: fameOf(s), cards: s.cards.length,
-      held: s.held.map((h) => (h.blind && s.id !== forId && this.phase !== "over" ? { hidden: true, tier: cardById.get(h.id)!.tier } : pub(h.id))),
+      held: s.held.map((h) => (h.blind && !showAll && s.id !== forId && this.phase !== "over" ? { hidden: true, tier: cardById.get(h.id)!.tier } : pub(h.id))),
       patrons: s.patrons.map((id) => patronById.get(id)!),
     });
     return {

@@ -1,14 +1,15 @@
 import { create } from "zustand";
 import { hasSavedRoom, shouldAutoResume, startHost, useHost } from "./net/host";
 import { initPhone, loadSeat, usePhone } from "./net/phone";
+import { hasLocalGame } from "./games/glint/Local";
 import { setUpdateGate, startUpdateChecks, tryUpdate, noteLaptopVersion } from "./update";
 
-type Mode = "home" | "host" | "phone";
+type Mode = "home" | "host" | "phone" | "local";
 
 export const useMode = create<{ mode: Mode }>(() => ({
   // A laptop with a room still saved only jumps back into it mid-game; otherwise it
   // starts at the game picker, which offers the room back.
-  mode: shouldAutoResume() ? "host" : hasSavedRoom() ? "home" : loadSeat() ? "phone" : "home",
+  mode: shouldAutoResume() ? "host" : hasLocalGame() ? "local" : hasSavedRoom() ? "home" : loadSeat() ? "phone" : "home",
 }));
 
 export const setMode = (mode: Mode) => useMode.setState({ mode });
@@ -17,7 +18,7 @@ export const setMode = (mode: Mode) => useMode.setState({ mode });
 export function initMode() {
   const { mode } = useMode.getState();
   if (mode === "host") startHost(true);
-  else initPhone();
+  else if (mode !== "local") initPhone();
 
   // Updates wait for a safe moment: the laptop never reloads mid-question or
   // mid-reveal, and a phone never reloads while its player is typing an answer.

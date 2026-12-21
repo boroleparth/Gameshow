@@ -63,7 +63,8 @@ try {
   await host.waitForSelector(".game-card");
   await host.getByRole("button", { name: /Glint/ }).click();
   await host.waitForSelector(".mode-pick");
-  check(await host.getByRole("radio", { name: /One TV/ }).isDisabled(), "One TV is off for Glint");
+  check(await host.getByRole("radio", { name: /One screen/ }).count() === 1, "Glint offers One screen");
+  await host.getByRole("radio", { name: /Online/ }).click();
   await host.screenshot({ path: `${OUT}1-game-page.png` });
   await host.getByRole("button", { name: "Make a room" }).click();
   await host.fill('input[autocomplete="nickname"]', "Parth");

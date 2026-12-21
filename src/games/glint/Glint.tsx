@@ -15,6 +15,16 @@ import "@fontsource/cinzel/600.css";
 import "@fontsource/cinzel/700.css";
 import "./glint.css";
 import { isMuted, setMuted, sfx } from "./sound";
+import type { Move } from "../../../shared/glint/game";
+import type { GlintHostAction } from "../../../shared/glint/types";
+
+/** How the table talks to the game: over the network, or (one-screen mode) to a game on this device. */
+export interface GlintApi { move(m: Move): Promise<Ack>; host(a: GlintHostAction): Promise<Ack>; quit?: () => void }
+const NET: GlintApi = { move: glintMove, host: glintHost };
+let api: GlintApi = NET;
+export function setGlintApi(a: GlintApi | null) { api = a ?? NET; }
+/** One-screen mode: everyone shares this device, and the tray belongs to whoever is playing. */
+const isLocal = () => !!api.quit;
 
 const TIERS: Tier[] = [3, 2, 1];
 const MAX_GEMS = 10;
@@ -168,9 +178,23 @@ function useAct() {
 const seatIndex = (v: GlintView, id: string) => Math.max(0, [...v.players].sort((a, b) => a.id.localeCompare(b.id)).findIndex((p) => p.id === id));
 
 function leaveRoom(host: boolean) {
+  if (api.quit) { if (window.confirm("Quit this game? You can start a new one from the game page.")) api.quit(); return; }
   if (host) { if (!window.confirm("Close the room for everyone?")) return; closeRoom(); }
   else { if (!window.confirm("Leave the game? You can rejoin with the room code and the same name.")) return; leave(); }
   setMode("home");
+}
+
+/** Game settings before a game starts. Expansions will be switched on here once there are some. */
+export function GlintSettings() {
+  return (
+    <details className="gl-settings">
+      <summary>Game settings</summary>
+      <div className="gl-settings-body">
+        <span className="tag">Expansions</span>
+        <p className="muted small">None yet. New expansions will show up here, to switch on before a game.</p>
+      </div>
+    </details>
+  );
 }
 
 // ---------------------------------------------------------------- lobby
@@ -214,19 +238,20 @@ function Lobby({ v, host, status }: { v: GlintView; host: boolean; status?: stri
               <li key={p.id} className={`${p.id === v.you ? "me" : ""} ${p.connected ? "" : "away"}`}>
                 <Avatar name={p.name} index={seatIndex(v, p.id)} size={44} />
                 <span className="gl-seat-name">{p.name}{p.id === v.you ? " (you)" : ""}<small>{p.id === v.hostId ? "Host" : p.connected ? "Ready" : "Away"}</small></span>
-                {host && p.id !== v.hostId && <button className="btn sm ghost" onClick={() => act(glintHost({ type: "remove", playerId: p.id }))} aria-label={`Remove ${p.name}`}>Remove</button>}
+                {host && p.id !== v.hostId && <button className="btn sm ghost" onClick={() => act(api.host({ type: "remove", playerId: p.id }))} aria-label={`Remove ${p.name}`}>Remove</button>}
               </li>
             ))}
             {Array.from({ length: Math.max(0, 4 - n) }, (_, i) => <li key={`open${i}`} className="open"><span className="gl-seat-name">Open seat<small>Waiting for a friend to join</small></span></li>)}
           </ul>
           <p className="muted small">Win at 15 fame. The bank gets {each} of each gem for {Math.max(2, n)} players, plus 5 moonstones. Turn order is shuffled when the game starts.</p>
+          {host && <GlintSettings />}
           {error && <p className="error" role="alert">{error}</p>}
         </section>
       </main>
       {host && (
         <footer className="og-foot">
           <button className="btn ghost sm" onClick={() => leaveRoom(true)}>Close room</button>
-          <button className="btn primary grow" disabled={n < 2} onClick={() => act(glintHost({ type: "start" }))}>{n < 2 ? "Waiting for a second player" : `Start game · ${n} players`}</button>
+          <button className="btn primary grow" disabled={n < 2} onClick={() => act(api.host({ type: "start" }))}>{n < 2 ? "Waiting for a second player" : `Start game · ${n} players`}</button>
         </footer>
       )}
     </div>
@@ -338,10 +363,10 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
       return s.length < 3 ? [...s, c] : s;
     });
   };
-  const take = async () => { if (await act(glintMove({ type: "take", gems: sel }))) setSel([]); };
+  const take = async () => { if (await act(api.move({ type: "take", gems: sel }))) setSel([]); };
 
   const banner = v.phase === "over" ? null
-    : myTurn ? (v.pending?.kind === "discard" ? `Give back ${v.pending.n} gem${v.pending.n > 1 ? "s" : ""}` : v.pending?.kind === "patron" ? "Pick who visits you" : "Your turn")
+    : myTurn ? (v.pending?.kind === "discard" ? `Give back ${v.pending.n} gem${v.pending.n > 1 ? "s" : ""}` : v.pending?.kind === "patron" ? "Pick who visits you" : isLocal() ? `${me!.name}'s turn` : "Your turn")
     : current ? `${current.name}'s turn` : "";
   const last = v.log[v.log.length - 1];
 
@@ -393,9 +418,15 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
   const mine = me && (
     <section className="gl-mine" aria-label="Your gems and stalls">
       <div className="gl-mine-block">
-        <span className="tag">Your gems · {sum(me.gems)} of {MAX_GEMS} in hand · <span className="gl-stall-key" /> stalls · = total</span>
+        <span className="tag">{isLocal() ? `${me.name}'s` : "Your"} gems · {sum(me.gems)} of {MAX_GEMS} in hand · <span className="gl-stall-key" /> stalls · = total</span>
         <Tallies p={me} big={!compact} />
       </div>
+      {me.patrons.length > 0 && (
+        <div className="gl-mine-block">
+          <span className="tag">Patrons · {me.patrons.length * 3} fame</span>
+          <div className="gl-mine-patrons"><PatronBadges ps={me.patrons} /></div>
+        </div>
+      )}
       <div className="gl-mine-block">
         <span className="tag">Holding · {me.held.length} of 3</span>
         <div className="gl-mine-held" data-held={me.id}>
@@ -412,7 +443,7 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
               <span className="row">
                 <button className="btn gl-btn grow" disabled={!validTake || busy} onClick={take}>Take gems</button>
                 {sel.length > 0 && <button className="btn ghost sm" onClick={() => setSel([])}>Clear</button>}
-                {v.canPass && <button className="btn ghost sm" onClick={() => act(glintMove({ type: "pass" }))}>Pass</button>}
+                {v.canPass && <button className="btn ghost sm" onClick={() => act(api.move({ type: "pass" }))}>Pass</button>}
               </span>
             </>
           ) : myTurn ? <span className="gl-act-hint">Finish your choice above.</span>
@@ -436,15 +467,15 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
             : <path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />}</svg>
         </button>
         <span className="gl-menu-wrap">
-          <button className="btn ghost sm" onClick={() => setMenu((m) => !m)} aria-expanded={menu}>{host ? "Host" : "Menu"}</button>
+          <button className="btn ghost sm" onClick={() => setMenu((m) => !m)} aria-expanded={menu}>{host && !isLocal() ? "Host" : "Menu"}</button>
           {menu && (
             <span className="gl-menu" role="menu">
-              {host && v.phase === "play" && current && <button role="menuitem" onClick={() => { setMenu(false); if (window.confirm(`Skip ${current.name}'s turn?`)) act(glintHost({ type: "skipTurn" })); }}>Skip {current.name}'s turn</button>}
-              {host && v.phase === "play" && v.players.filter((p) => p.id !== v.hostId).map((p) => (
-                <button key={p.id} role="menuitem" onClick={() => { setMenu(false); if (window.confirm(`Free ${p.name}'s seat? Use this if their phone died or froze: they can then rejoin from any device by picking their name.`)) act(glintHost({ type: "release", playerId: p.id })); }}>Free {p.name}'s seat</button>
+              {host && !isLocal() && v.phase === "play" && current && <button role="menuitem" onClick={() => { setMenu(false); if (window.confirm(`Skip ${current.name}'s turn?`)) act(api.host({ type: "skipTurn" })); }}>Skip {current.name}'s turn</button>}
+              {host && !isLocal() && v.phase === "play" && v.players.filter((p) => p.id !== v.hostId).map((p) => (
+                <button key={p.id} role="menuitem" onClick={() => { setMenu(false); if (window.confirm(`Free ${p.name}'s seat? Use this if their phone died or froze: they can then rejoin from any device by picking their name.`)) act(api.host({ type: "release", playerId: p.id })); }}>Free {p.name}'s seat</button>
               ))}
-              {host && v.phase === "play" && <button role="menuitem" onClick={() => { setMenu(false); if (window.confirm("End the game now? Fame counts as it stands.")) act(glintHost({ type: "end" })); }}>End the game now</button>}
-              <button role="menuitem" onClick={() => { setMenu(false); leaveRoom(host); }}>{host ? "Close room" : "Leave game"}</button>
+              {host && v.phase === "play" && <button role="menuitem" onClick={() => { setMenu(false); if (window.confirm("End the game now? Fame counts as it stands.")) act(api.host({ type: "end" })); }}>End the game now</button>}
+              <button role="menuitem" onClick={() => { setMenu(false); leaveRoom(host); }}>{isLocal() ? "Quit to games" : host ? "Close room" : "Leave game"}</button>
             </span>
           )}
         </span>
@@ -472,7 +503,7 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
           {mine}
         </>
       )}
-      {prompt > 0 && <div className="gl-yourturn" key={prompt} aria-hidden="true"><span>Your turn</span></div>}
+      {prompt > 0 && <div className="gl-yourturn" key={prompt} aria-hidden="true"><span>{isLocal() && me ? `${me.name}'s turn` : "Your turn"}</span></div>}
       {flies.map((f) => <Flyer key={f.id} f={f} done={() => setFlies((all) => all.filter((x) => x.id !== f.id))} />)}
       {picked && <PickDialog v={v} me={me} picked={picked} free={free} onClose={() => setPicked(null)} act={act} busy={busy} error={error} />}
       {myTurn && v.pending?.kind === "discard" && me && <DiscardDialog n={v.pending.n} me={me} act={act} busy={busy} error={error} />}
@@ -482,24 +513,34 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
   );
 }
 
+/** Gold badges for the patrons a player has won: a crown, the name, +3. */
+function PatronBadges({ ps }: { ps: Patron[] }) {
+  return <>{ps.map((x) => (
+    <span key={x.id} className="gl-patron-chip" title={`${x.name}: 3 fame`}>
+      <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M3 18h18l-1.5-10-4.5 4-3-6-3 6-4.5-4z" fill="currentColor" /></svg>
+      {x.name}<b>+3</b>
+    </span>
+  ))}</>;
+}
+
 function PlayerPanel({ p, v, first, onCard }: { p: SeatView; v: GlintView; first: boolean; onCard: (c: Card) => void }) {
   const turn = v.turn === p.id;
   return (
     <section data-seat={p.id} className={`gl-player ${turn ? "turn" : ""} ${p.id === v.you ? "me" : ""} ${p.connected ? "" : "away"}`} aria-label={`${p.name}, ${p.fame} fame`}>
       <div className="gl-player-head">
         <Avatar name={p.name} index={seatIndex(v, p.id)} size={32} />
-        <span className="gl-player-name">{p.name}{p.id === v.you ? " (you)" : ""}<small>{turn ? "Playing now" : !p.connected ? "Away" : first ? "First player" : ""}</small></span>
+        <span className="gl-player-name">{p.name}{p.id === v.you && !isLocal() ? " (you)" : ""}<small>{turn ? "Playing now" : !p.connected ? "Away" : first ? "First player" : ""}</small></span>
         <span className="gl-fame">{p.fame}<small>fame</small></span>
       </div>
       <Tallies p={p} />
-      {(p.held.length > 0 || p.patrons.length > 0) && (
+      {p.held.length > 0 && (
         <div className="gl-player-line" data-held={p.id}>
-          {p.held.length > 0 && <span className="tag">Holding</span>}
+          <span className="tag">Holding</span>
           {p.held.map((c, i) => "hidden" in c ? <span key={i} className="gl-held-chip" title={`A ${TIER_NAME[c.tier].toLowerCase()}, face down`}>{NUMERAL[c.tier]}</span>
             : <button key={c.id} className="gl-held-chip" style={{ background: `var(--gl-${c.bonus})` }} onClick={() => onCard(c)} aria-label={`${p.name} holds: ${cardLabel(c)}`}>{c.fame || ""}</button>)}
-          {p.patrons.map((x) => <span key={x.id} className="gl-patron-chip" title={x.name}>{x.name.split(" ").pop()}</span>)}
         </div>
       )}
+      {p.patrons.length > 0 && <div className="gl-player-line gl-patron-line"><PatronBadges ps={p.patrons} /></div>}
     </section>
   );
 }
@@ -535,7 +576,7 @@ function PickDialog({ v, me, picked, free, onClose, act, busy, error }: { v: Gli
             {free && !canHold && <p className="muted">You're already holding 3 cards.</p>}
             {error && <p className="error" role="alert">{error}</p>}
             <div className="gl-dialog-btns">
-              <button className="btn gl-btn" disabled={!free || !canHold || busy} onClick={() => run(glintMove({ type: "hold", tier: t }))}>Hold one</button>
+              <button className="btn gl-btn" disabled={!free || !canHold || busy} onClick={() => run(api.move({ type: "hold", tier: t }))}>Hold one</button>
               <button className="btn ghost sm" onClick={onClose}>Cancel</button>
             </div>
           </div>
@@ -573,8 +614,8 @@ function PickDialog({ v, me, picked, free, onClose, act, busy, error }: { v: Gli
           {mineOrMarket && !free && <p className="muted">You can buy or hold on your turn.</p>}
           {error && <p className="error" role="alert">{error}</p>}
           <div className="gl-dialog-btns">
-            {mineOrMarket && <button className="btn gl-btn" disabled={!free || !pay || busy} onClick={() => run(glintMove({ type: "buy", card: card.id }))}>Open this stall</button>}
-            {from === "market" && <button className="btn ghost sm" disabled={!free || !canHold || busy} onClick={() => run(glintMove({ type: "hold", card: card.id }))}>{canHold ? <>Hold it{v.bank.moon ? <> · take 1 <GemIcon g="moon" size="1.3em" label="moonstone" /></> : ""}</> : "Holding 3 already"}</button>}
+            {mineOrMarket && <button className="btn gl-btn" disabled={!free || !pay || busy} onClick={() => run(api.move({ type: "buy", card: card.id }))}>Open this stall</button>}
+            {from === "market" && <button className="btn ghost sm" disabled={!free || !canHold || busy} onClick={() => run(api.move({ type: "hold", card: card.id }))}>{canHold ? <>Hold it{v.bank.moon ? <> · take 1 <GemIcon g="moon" size="1.3em" label="moonstone" /></> : ""}</> : "Holding 3 already"}</button>}
             <button className="btn ghost sm" onClick={onClose}>{mineOrMarket ? "Cancel" : "Close"}</button>
           </div>
         </div>
@@ -604,7 +645,7 @@ function DiscardDialog({ n, me, act, busy, error }: { n: number; me: SeatView; a
         {error && <p className="error" role="alert">{error}</p>}
         <div className="gl-dialog-btns">
           <span className="grow gl-strong">{sum(me.gems)} → {sum(me.gems) - back.length} gems</span>
-          <button className="btn gl-btn" disabled={back.length !== n || busy} onClick={() => act(glintMove({ type: "discard", gems: back }))}>Give back and end turn</button>
+          <button className="btn gl-btn" disabled={back.length !== n || busy} onClick={() => act(api.move({ type: "discard", gems: back }))}>Give back and end turn</button>
         </div>
       </div>
     </Dialog>
@@ -618,7 +659,7 @@ function PatronDialog({ v, options, act, busy }: { v: GlintView; options: string
       <div className="gl-dialog-col">
         <h2>Pick who visits you</h2>
         <p>Only one patron visits per turn. The other stays on the table for anyone.</p>
-        <div className="gl-patron-pick">{list.map((p) => <button key={p.id} disabled={busy} onClick={() => act(glintMove({ type: "patron", id: p.id }))}><PatronTile p={p} /></button>)}</div>
+        <div className="gl-patron-pick">{list.map((p) => <button key={p.id} disabled={busy} onClick={() => act(api.move({ type: "patron", id: p.id }))}><PatronTile p={p} /></button>)}</div>
       </div>
     </Dialog>
   );
@@ -645,15 +686,15 @@ function Results({ v, host, onTable, act }: { v: GlintView; host: boolean; onTab
             <div key={p.id} className={`gl-rank ${p.id === v.you ? "me" : ""}`}>
               <span className="gl-rank-n">{i + 1}</span>
               <Avatar name={p.name} index={seatIndex(v, p.id)} size={40} />
-              <span className="gl-player-name">{p.name}{p.id === v.you ? " (you)" : ""}<small>{p.cards} stalls · {p.patrons.length} patron{p.patrons.length === 1 ? "" : "s"}</small></span>
+              <span className="gl-player-name">{p.name}{p.id === v.you && !isLocal() ? " (you)" : ""}<small>{p.cards} stalls · {p.patrons.length} patron{p.patrons.length === 1 ? "" : "s"}</small></span>
               <span className="gl-rank-stalls">{COLOURS.map((c) => <Stall key={c} c={c} n={p.bonus[c]} />)}</span>
               <span className="gl-fame big">{p.fame}</span>
             </div>
           ))}
           <div className="gl-dialog-btns">
-            <button className="btn ghost sm" onClick={() => leaveRoom(host)}>{host ? "Close room" : "Back to games"}</button>
+            <button className="btn ghost sm" onClick={() => leaveRoom(host)}>{isLocal() ? "Quit to games" : host ? "Close room" : "Back to games"}</button>
             <button className="btn ghost sm" onClick={onTable}>See the final table</button>
-            {host ? <button className="btn gl-btn grow" onClick={() => act(glintHost({ type: "newGame" }))}>Play again · same room</button>
+            {host ? <button className="btn gl-btn grow" onClick={() => act(api.host({ type: "newGame" }))}>{isLocal() ? "Play again" : "Play again · same room"}</button>
               : <span className="muted small grow">The host can start another game.</span>}
           </div>
         </section>

@@ -6,6 +6,7 @@ import { HostScreen } from "./screens/HostScreen";
 import { PlayerScreen } from "./screens/PlayerScreen";
 import { OnlineGame } from "./games/offscript/Online";
 import { GlintGame } from "./games/glint/Glint";
+import { GlintLocal } from "./games/glint/Local";
 import { RotateOverlay } from "./components/RotateOverlay";
 import { useUpdate } from "./update";
 
@@ -18,6 +19,8 @@ export function App() {
 
   // TV mode: this screen is the shared TV, and players use their phones.
   if (mode === "host" && host.game !== "glint" && host.view?.mode !== "online") return <>{banner}<HostScreen /></>;
+
+  if (mode === "local") return <>{banner}<GlintLocal /><RotateOverlay /></>;
 
   let body;
   if (mode === "host") {

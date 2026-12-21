@@ -16,6 +16,7 @@ export interface GameInfo {
   colour: string;       // the game's card colour
   modes: PlayMode[];    // the ways this game can be played
   ready: boolean;       // false: shown as "Coming soon"
+  oneScreen?: boolean;  // can also be played by everyone on one device, passing turns
   Art: ComponentType<{ size?: number }>;
 }
 
@@ -41,6 +42,7 @@ export const GAMES: GameInfo[] = [
     minutes: 30,
     colour: "#ffdb58",
     modes: ["online"],
+    oneScreen: true,
     ready: true,
     Art: GlintArt,
   },
