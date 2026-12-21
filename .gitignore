@@ -7,3 +7,6 @@ dist-test
 test-results
 relay/.wrangler/
 __pycache__/
+
+# Taste Skill build state
+.taste-skill/
