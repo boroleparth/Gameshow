@@ -457,7 +457,7 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
     <div className={`gl ${compact ? "compact" : ""}`}>
       <header className="gl-top">
         <span className="gl-brand">Glint</span>
-        <span className="gl-sub">Room {v.code} · Round {v.round}</span>
+        <span className="gl-sub">{isLocal() ? "One screen" : `Room ${v.code}`} · Round {v.round}</span>
         {!compact && last && <span className="gl-last" aria-live="polite"><LogText text={last.text} /></span>}
         <span className="grow" />
         {banner && <span className={`gl-turn ${myTurn ? "mine" : ""}`}>{banner}</span>}
