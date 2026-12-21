@@ -39,7 +39,7 @@
 .gl-turn { background: var(--gl-panel); border: 1px solid var(--gl-line); border-radius: 999px; padding: 4px 14px; font: 700 0.9rem var(--gl-serif); white-space: nowrap; }
 .gl-turn.mine { background: var(--gl-gold); color: #2a1f0e; border-color: var(--gl-ink); }
 .gl-menu-wrap { position: relative; }
-.gl-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; display: flex; flex-direction: column; min-width: 220px; background: var(--gl-panel); border: 1px solid var(--gl-gold); border-radius: 12px; overflow: hidden; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); }
+.gl-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; display: flex; flex-direction: column; min-width: 220px; max-height: calc(100dvh - 60px); overflow-y: auto; background: var(--gl-panel); border: 1px solid var(--gl-gold); border-radius: 12px; overflow: hidden; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); }
 .gl-menu button { text-align: left; background: none; border: 0; color: var(--gl-text); font: 700 0.95rem var(--body); padding: 12px 16px; min-height: 44px; cursor: pointer; }
 .gl-menu button:hover, .gl-menu button:focus-visible { background: #2a2f4d; }
 .gl-banner { margin: 0; padding: 6px 16px; background: linear-gradient(#f0d792, #d6ad55); color: #2a1f0e; font-weight: 700; font-size: 0.92rem; }
@@ -196,5 +196,24 @@ span.gl-held-chip { cursor: default; color: var(--gl-gold); }
   .gl-winner h1 { font-size: 1.6rem; }
   .gl-rank { padding: 6px 10px; }
   .gl-rank-stalls { display: none; }
+}
+/* Very short phones held sideways (iPhone SE, 320px tall): keep the Take gems button on screen. */
+@media (max-height: 380px) {
+  .gl.compact .gl-side { overflow-y: auto; }
+  .gl.compact .gl-tab-body { min-height: 0; }
+  .gl.compact .gl-bank-gem { min-height: 38px; }
+  .gl.compact .gl-bank-gem .gl-gem { font-size: 11px; }
+  .gl.compact .gl-mine-stalls .gl-stall { height: 24px; }
+  .gl.compact .gl-card.mini { --cw: 26px; }
+  .gl.compact .gl-act-hint { display: none; }
+  .gl.compact .gl-act .btn { min-height: 36px; }
+}
+/* Results: the buttons stay in view while the list scrolls. */
+.gl-ranks > .gl-dialog-btns { position: sticky; bottom: 0; padding: 8px 0 2px; background: linear-gradient(transparent, #14182b 30%); }
+@media (max-height: 420px) {
+  .gl-winner .av, .gl-winner > .muted { display: none; }
+  .gl-winner h1 { font-size: 1.3rem; }
+  .gl-ranks { gap: 6px; }
+  .gl-rank { padding: 3px 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .gl-card { transition: none; } }

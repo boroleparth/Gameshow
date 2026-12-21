@@ -82,6 +82,15 @@ export class GlintEngine {
         room.remove(String(a.playerId));
         for (const b of this.links.values()) if (b.playerId === a.playerId) { b.playerId = null; b.link.send({ t: "kicked", reason: "The host removed you from the table." }); }
         break;
+      case "release": {
+        // A phone died or froze: free the seat so its player can rejoin by name on another device.
+        const p = room.player(String(a.playerId));
+        if (!p || p.id === room.hostId) throw new GameError("Pick another player's seat.");
+        for (const b of this.links.values()) if (b.playerId === p.id) { b.playerId = null; b.link.send({ t: "kicked", reason: "The host freed your seat. Join again with the room code and your name." }); }
+        p.token = null;
+        this.refreshConnected();
+        break;
+      }
       default: throw new GameError("Unknown action.");
     }
   }

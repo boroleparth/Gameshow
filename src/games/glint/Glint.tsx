@@ -263,6 +263,9 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
           {menu && (
             <span className="gl-menu" role="menu">
               {host && v.phase === "play" && current && <button role="menuitem" onClick={() => { setMenu(false); if (window.confirm(`Skip ${current.name}'s turn?`)) act(glintHost({ type: "skipTurn" })); }}>Skip {current.name}'s turn</button>}
+              {host && v.phase === "play" && v.players.filter((p) => p.id !== v.hostId).map((p) => (
+                <button key={p.id} role="menuitem" onClick={() => { setMenu(false); if (window.confirm(`Free ${p.name}'s seat? Use this if their phone died or froze: they can then rejoin from any device by picking their name.`)) act(glintHost({ type: "release", playerId: p.id })); }}>Free {p.name}'s seat</button>
+              ))}
               {host && v.phase === "play" && <button role="menuitem" onClick={() => { setMenu(false); if (window.confirm("End the game now? Fame counts as it stands.")) act(glintHost({ type: "end" })); }}>End the game now</button>}
               <button role="menuitem" onClick={() => { setMenu(false); leaveRoom(host); }}>{host ? "Close room" : "Leave game"}</button>
             </span>

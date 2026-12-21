@@ -148,7 +148,7 @@ try {
         await pg.getByRole("button", { name: "Pass" }).click();
       } else {
         await pg.locator(".gl-card.deck:enabled").first().click();
-        await pg.getByRole("button", { name: "Hold one" }).click();
+        await pg.getByRole("button", { name: "Hold one", exact: true }).click();
         holds++;
       }
     }

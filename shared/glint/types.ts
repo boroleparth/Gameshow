@@ -37,4 +37,4 @@ export interface GlintView {
   canPass: boolean;
 }
 
-export type GlintHostAction = { type: "start" } | { type: "newGame" } | { type: "end" } | { type: "skipTurn" } | { type: "remove"; playerId: string };
+export type GlintHostAction = { type: "start" } | { type: "newGame" } | { type: "end" } | { type: "skipTurn" } | { type: "remove"; playerId: string } | { type: "release"; playerId: string };

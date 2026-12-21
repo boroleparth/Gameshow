@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GlintRoom, gemCount, payment, fameOf, type Move } from "../shared/glint/game";
 import { CARDS, COLOURS, GEMS, PATRONS, cardById } from "../shared/glint/cards";
+import { GlintEngine } from "../shared/glint/engine";
 
 /** A small seeded generator so games replay the same way. */
 function seeded(seed: number) {
@@ -198,6 +199,33 @@ describe("Glint seats", () => {
     r.move(r.current!.id, { type: "take", gems: ["ruby", "jade", "sapphire"] });
     const back = GlintRoom.restore(r.snapshot());
     expect(back.view(null)).toEqual({ ...r.view(null), players: r.view(null).players.map((p) => ({ ...p, connected: false })) });
+  });
+});
+
+describe("Glint host freeing a seat", () => {
+  it("lets a player whose phone froze rejoin on another device", () => {
+    const room = new GlintRoom("TEST", seeded(3));
+    const engine = new GlintEngine(room, () => {});
+    const sent: Record<string, unknown[]> = {};
+    let n = 0;
+    const link = (id: string) => { sent[id] = []; engine.open({ id, send: (m) => sent[id].push(m), close: () => {} }); return id; };
+    const req = (linkId: string, req: unknown) => { engine.message(linkId, { t: "req", id: ++n, req }); const last = sent[linkId].filter((m) => (m as { t: string }).t === "res").pop() as { res: { ok: boolean; error?: string } }; return last.res; };
+    const h = link("host"), a = link("a");
+    expect(req(h, { type: "join", name: "Host" }).ok).toBe(true);
+    expect(req(a, { type: "join", name: "Asha" }).ok).toBe(true);
+    expect(req(h, { type: "glintHost", action: { type: "start" } }).ok).toBe(true);
+    // Asha's phone froze: its link never closed, so her seat still looks taken.
+    const b = link("b");
+    expect(req(b, { type: "join", name: "Asha" }).error).toMatch(/in use/);
+    // Only the host can free it.
+    const asha = room.players.find((p) => p.name === "Asha")!;
+    expect(req(a, { type: "glintHost", action: { type: "release", playerId: asha.id } }).ok).toBe(false);
+    expect(req(h, { type: "glintHost", action: { type: "release", playerId: asha.id } }).ok).toBe(true);
+    expect(sent.a.some((m) => (m as { t: string }).t === "kicked")).toBe(true);
+    expect(asha.connected).toBe(false);
+    expect(req(b, { type: "join", name: "Asha" }).ok).toBe(true);
+    expect(asha.connected).toBe(true);
+    expect(req(h, { type: "glintHost", action: { type: "release", playerId: room.hostId } }).ok).toBe(false);
   });
 });
 

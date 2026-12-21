@@ -120,7 +120,7 @@ export class GlintRoom {
     const same = this.players.find((p) => p.name.toLocaleLowerCase() === name.toLocaleLowerCase());
     if (this.phase !== "lobby") {
       if (same && !same.connected) { same.token = newId(); return same; }
-      throw new GameError(same ? "That seat is in use on another device." : "This game has started. Only the players at the table can rejoin, with the same name.");
+      throw new GameError(same ? "That seat is in use on another device. If that device is gone, ask the host to free your seat (Host menu)." : "This game has started. Only the players at the table can rejoin, with the same name.");
     }
     if (same) {
       if (same.connected) throw new GameError("Someone here already has that name. Add a letter.");
