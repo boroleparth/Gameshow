@@ -137,6 +137,16 @@ span.gl-held-chip { cursor: default; color: var(--gl-gold); }
 .gl-sum { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--gl-panel); border: 1px solid var(--gl-line); font-weight: 800; }
 .gl-sum .good { color: #7ee8b4; }
 .gl-sum .bad { color: #ffb4ad; }
+.gl-sum-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 1.9em; }
+.gl-sum-k { min-width: 6.2em; color: var(--gl-muted); font-weight: 800; }
+.gl-sum-row.bad .gl-sum-k { color: #ffb4ad; }
+.gl-sum-row.good .gl-sum-k { color: #7ee8b4; }
+.gl-gems { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.gl-gem-n { display: inline-flex; align-items: center; gap: 3px; font: 700 1.05rem/1 var(--gl-serif); color: var(--gl-text); }
+.gl-gems.bad .gl-gem-n b { color: #ffb4ad; }
+.gl-gems.good .gl-gem-n b { color: #7ee8b4; }
+.gl-h-gem, .gl-p-gem { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.gl-act-hint .gl-gems { vertical-align: middle; margin-left: 4px; }
 .gl-give { display: flex; gap: 10px; flex-wrap: wrap; }
 .gl-give-gem { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 76px; padding: 8px 6px; border-radius: 12px; background: var(--gl-panel); border: 1px solid var(--gl-line); font-size: 16px; }
 .gl-give-gem.on { border-color: var(--gl-gold); }
@@ -217,3 +227,4 @@ span.gl-held-chip { cursor: default; color: var(--gl-gold); }
   .gl-rank { padding: 3px 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .gl-card { transition: none; } }
+.gl-last .gl-gem, .gl-dialog p .gl-gem, .gl-act-hint .gl-gem, .gl-dialog-btns .gl-gem { vertical-align: -0.3em; }

@@ -33,7 +33,23 @@ function payFor(me: SeatView, card: Card): Record<Gem, number> | null {
   return pay;
 }
 const sum = (p: Record<Gem, number>) => GEMS.reduce((n, g) => n + p[g], 0);
-const gemWords = (p: Partial<Record<Gem, number>>) => GEMS.filter((g) => p[g]).map((g) => `${p[g]} ${GEM_NAME[g].toLowerCase()}${g === "moon" && p[g]! > 1 ? "s" : ""}`).join(", ");
+const gemWords = (p: Partial<Record<Gem, number>>) => GEMS.filter((g) => p[g]).map((g) => `${p[g]} ${GEM_NAME[g].toLowerCase()}`).join(", ");
+
+const WORD_GEM: Record<string, Gem> = { ruby: "ruby", jade: "jade", sapphire: "sapphire", amber: "amber", amethyst: "amethyst", moonstone: "moon", moonstones: "moon" };
+/** A log line with each gem word drawn as its icon. */
+function LogText({ text }: { text: string }) {
+  return <>{text.split(/\b(ruby|jade|sapphire|amber|amethyst|moonstones?)\b/).map((w, i) => (i % 2 ? <GemIcon key={i} g={WORD_GEM[w]} size="1.25em" label={w} /> : w))}</>;
+}
+
+/** Gems as icons with counts, e.g. ♦2 ●1. Screen readers get the words. */
+function Gems({ p, tone }: { p: Partial<Record<Gem, number>>; tone?: "good" | "bad" }) {
+  const gs = GEMS.filter((g) => p[g]);
+  return (
+    <span className={`gl-gems ${tone ?? ""}`} role="img" aria-label={gemWords(p)}>
+      {gs.map((g) => <span key={g} className="gl-gem-n"><GemIcon g={g} size="1.5em" /><b>{p[g]}</b></span>)}
+    </span>
+  );
+}
 
 function useCompact() {
   const q = "(max-height: 560px), (max-width: 900px)";
@@ -170,7 +186,7 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
   const last = v.log[v.log.length - 1];
 
   const takeHint = !free ? null : sel.length === 0 ? (compact ? "Pick 3 gems, or a card." : "Tap 3 different gems in the bank, or one twice for 2 of a kind (needs 4+). Or tap a card.")
-    : sel.length === 2 && sel[0] === sel[1] ? `Taking 2 ${GEM_NAME[sel[0]].toLowerCase()}` : `Taking ${sel.map((g) => GEM_NAME[g].toLowerCase()).join(", ")}`;
+    : <>Taking <Gems p={Object.fromEntries(sel.map((g) => [g, sel.filter((x) => x === g).length]))} /></>;
 
   const bank = (
     <div className="gl-bank" aria-label="Gem bank">
@@ -181,7 +197,7 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
           <button key={g} className={`gl-bank-gem ${on ? "on" : ""}`} disabled={!free || g === "moon" || n < 1} onClick={() => tapGem(g)}
             aria-pressed={g === "moon" ? undefined : on > 0} aria-label={`${GEM_NAME[g]}, ${n} left${on ? `, ${on} picked` : ""}`}>
             <GemIcon g={g} loose size="2.6em" />
-            <span className="gl-bank-n">{n}<small>{GEM_NAME[g]}</small></span>
+            <span className="gl-bank-n">{n}</span>
             {on > 0 && <span className="gl-pick">{on > 1 ? "×2" : "✓"}</span>}
           </button>
         );
@@ -255,7 +271,7 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
       <header className="gl-top">
         <span className="gl-brand">Glint</span>
         <span className="gl-sub">Room {v.code} · Round {v.round}</span>
-        {!compact && last && <span className="gl-last" aria-live="polite">{last.text}</span>}
+        {!compact && last && <span className="gl-last" aria-live="polite"><LogText text={last.text} /></span>}
         <span className="grow" />
         {banner && <span className={`gl-turn ${myTurn ? "mine" : ""}`}>{banner}</span>}
         <span className="gl-menu-wrap">
@@ -352,7 +368,7 @@ function PickDialog({ v, me, picked, free, onClose, act, busy, error }: { v: Gli
           <span className="gl-card big"><CardBack tier={t} count={v.decks[t]} /></span>
           <div className="gl-dialog-text">
             <h2>Hold a {TIER_NAME[t].toLowerCase()} face down</h2>
-            <p>Draw the top card of this deck without showing anyone, keep it for later, and take a moonstone{v.bank.moon ? "" : " (the bank has none left)"}.</p>
+            <p>Draw the top card of this deck without showing anyone, keep it for later, and take a <GemIcon g="moon" size="1.3em" label="moonstone" />{v.bank.moon ? "" : " (the bank has none left)"}.</p>
             {!free && <p className="muted">You can do this on your turn.</p>}
             {free && !canHold && <p className="muted">You're already holding 3 cards.</p>}
             {error && <p className="error" role="alert">{error}</p>}
@@ -368,26 +384,35 @@ function PickDialog({ v, me, picked, free, onClose, act, busy, error }: { v: Gli
   const { card, from } = picked;
   const pay = me ? payFor(me, card) : null;
   const off = me ? Object.fromEntries(COLOURS.map((c) => [c, Math.min(me.bonus[c], card.cost[c] ?? 0)])) as Record<Colour, number> : null;
-  const offWords = off ? gemWords(off) : "";
+  const anyOff = !!off && COLOURS.some((c) => off[c]);
+  // What's left to find after stalls and the gems in your hand, colour by colour.
+  const missing = me ? Object.fromEntries(COLOURS.map((c) => [c, Math.max(0, (card.cost[c] ?? 0) - me.bonus[c] - me.gems[c])])) as Record<Colour, number> : null;
+  const short = missing ? COLOURS.reduce((n, c) => n + missing[c], 0) : 0;
   const mineOrMarket = from === "market" || from === "mine";
   return (
     <Dialog title={cardLabel(card)} onClose={onClose}>
       <div className="gl-dialog-body">
         <span className="gl-card big"><CardFace card={card} /></span>
         <div className="gl-dialog-text">
-          <h2>{GEM_NAME[card.bonus]} {TIER_NAME[card.tier].toLowerCase()} · {card.fame} fame</h2>
-          <p>Gives you a {GEM_NAME[card.bonus].toLowerCase()} stall: 1 {GEM_NAME[card.bonus].toLowerCase()} off every buy, for the rest of the game.</p>
+          <h2 className="gl-h-gem"><GemIcon g={card.bonus} size="1.2em" label={GEM_NAME[card.bonus]} /> {TIER_NAME[card.tier]} · {card.fame} fame</h2>
+          <p className="gl-p-gem">Opens a <GemIcon g={card.bonus} size="1.4em" label={GEM_NAME[card.bonus]} /> stall: 1 <GemIcon g={card.bonus} size="1.4em" label={GEM_NAME[card.bonus]} /> off every buy, for the rest of the game.</p>
           <div className="gl-sum">
-            <span>Costs {costList(card).map(([c, n]) => `${n} ${GEM_NAME[c].toLowerCase()}`).join(", ")}</span>
-            {me && offWords && <span className="good">Your stalls take off {offWords}</span>}
-            {me && (pay ? <span>You pay: {sum(pay) ? gemWords(pay) : "nothing"}</span> : <span className="bad">You can't afford it yet.</span>)}
+            <span className="gl-sum-row"><span className="gl-sum-k">Costs</span><Gems p={card.cost} /></span>
+            {me && anyOff && <span className="gl-sum-row good"><span className="gl-sum-k">Your stalls</span><span className="gl-sum-v">−</span><Gems p={off!} tone="good" /></span>}
+            {me && pay && <span className="gl-sum-row"><span className="gl-sum-k">You pay</span>{sum(pay) ? <Gems p={pay} /> : <span className="good">nothing</span>}</span>}
+            {me && !pay && (
+              <>
+                <span className="gl-sum-row bad"><span className="gl-sum-k">Missing</span><Gems p={missing!} tone="bad" /></span>
+                {me.gems.moon > 0 && <span className="gl-sum-row"><span className="gl-sum-k" />Your <Gems p={{ moon: me.gems.moon }} /> cover {me.gems.moon} of the {short}.</span>}
+              </>
+            )}
           </div>
           {from === "other" && <p className="muted">Another player is holding this card.</p>}
           {mineOrMarket && !free && <p className="muted">You can buy or hold on your turn.</p>}
           {error && <p className="error" role="alert">{error}</p>}
           <div className="gl-dialog-btns">
             {mineOrMarket && <button className="btn gl-btn" disabled={!free || !pay || busy} onClick={() => run(glintMove({ type: "buy", card: card.id }))}>Open this stall</button>}
-            {from === "market" && <button className="btn ghost sm" disabled={!free || !canHold || busy} onClick={() => run(glintMove({ type: "hold", card: card.id }))}>{canHold ? `Hold it${v.bank.moon ? " · take 1 moonstone" : ""}` : "Holding 3 already"}</button>}
+            {from === "market" && <button className="btn ghost sm" disabled={!free || !canHold || busy} onClick={() => run(glintMove({ type: "hold", card: card.id }))}>{canHold ? <>Hold it{v.bank.moon ? <> · take 1 <GemIcon g="moon" size="1.3em" label="moonstone" /></> : ""}</> : "Holding 3 already"}</button>}
             <button className="btn ghost sm" onClick={onClose}>{mineOrMarket ? "Cancel" : "Close"}</button>
           </div>
         </div>
