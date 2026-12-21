@@ -4,6 +4,8 @@ import { CATEGORIES, MAX_NAME, MAX_PLAYERS, MIN_PLAYERS } from "../../shared/typ
 import { closeRoom, hostAction, useHost } from "../net/host";
 import { setMode } from "../mode";
 import { Qr } from "../components/Qr";
+import { Avatar } from "../components/Avatar";
+import { Gear, Tv as TvIcon } from "../components/Icons";
 import { play, unlockAudio } from "../sound";
 
 /** The host laptop's screen, shown on the TV for the whole room. */
@@ -43,7 +45,7 @@ function Tv({ h, status, error }: { h: HostView; status: string; error: string |
   switch (h.phase) {
     case "lobby":
       left.push({ label: "+ Add a name", key: "N", action: () => setAdding(true) });
-      right.push({ label: "Start round", key: "Space", action: { type: "start" }, primary: true, disabled: h.readyCount < MIN_PLAYERS });
+      right.push({ label: h.readyCount < MIN_PLAYERS ? `Waiting for ${MIN_PLAYERS - h.readyCount} more` : "Start round", key: "Space", action: { type: "start" }, primary: true, disabled: h.readyCount < MIN_PLAYERS });
       break;
     case "question":
       left.push({ label: "Skip round", key: "K", action: { type: "skip" }, confirm: "Deal a new pair to everyone? Answers so far are thrown away." });
@@ -105,12 +107,15 @@ function Tv({ h, status, error }: { h: HostView; status: string; error: string |
       {h.phase === "imposter" && <div className="tv-stripe" aria-hidden="true" />}
 
       <header className="tv-top">
-        {h.phase === "lobby" ? <div className="tv-brand">Off <span>Script</span></div>
-          : h.phase === "gameover" ? <div className="tv-brand">Game over</div>
-          : <div className="tv-brand">Round {h.roundNumber}</div>}
+        <div className="row tv-top-left">
+          <div className="tv-brand">Off Script</div>
+          <span className="tv-mode"><TvIcon size={22} /> One TV</span>
+          {h.phase === "gameover" ? <span className="tv-stage">Game over</span>
+            : h.phase !== "lobby" ? <span className="tv-stage">Round {h.roundNumber}</span> : null}
+        </div>
         <div className="row">
           {h.phase !== "lobby" && roomTag}
-          <button className="tv-link" onClick={() => setSettingsOpen(true)}>⚙ Settings <kbd>S</kbd></button>
+          <button className="tv-link" onClick={() => setSettingsOpen(true)}><Gear size={20} /> Settings <kbd>S</kbd></button>
         </div>
       </header>
 
@@ -119,20 +124,24 @@ function Tv({ h, status, error }: { h: HostView; status: string; error: string |
       <main className="tv-main">
         {h.phase === "lobby" && (
           <div className="tv-lobby">
-            <section className="tv-join" aria-label="How to join">
-              <p className="tv-label">Join on your phone</p>
-              <p className="tv-url">{displayUrl}</p>
+            <section className="tv-join block" aria-label="How to join">
+              <p className="tv-label">Room code</p>
               <p className="tv-code" aria-label={`Room code ${h.code.split("").join(" ")}`}>{h.code}</p>
-              <Qr value={joinUrl} label={`QR code to join room ${h.code}`} className="tv-qr" />
-              <p className="tv-label">or scan with your camera</p>
+              <div className="tv-join-row">
+                <Qr value={joinUrl} label={`QR code to join room ${h.code}`} className="tv-qr" />
+                <div className="tv-join-help">
+                  <p><b>Scan</b> with your phone camera</p>
+                  <p>or go to <b className="tv-url">{displayUrl}</b>, pick Off Script and type the code</p>
+                </div>
+              </div>
             </section>
             <section className="tv-players">
               <div className="tv-players-head">
-                <h1>Players</h1>
-                <span className="tv-count">{h.players.length} of {MAX_PLAYERS}</span>
+                <h1 className="tv-label">Players</h1>
+                <span className="tv-count">{h.players.length} of {MAX_PLAYERS} · {MIN_PLAYERS} needed</span>
               </div>
               {h.players.length === 0
-                ? <p className="tv-empty">Waiting for people to join…</p>
+                ? <p className="tv-empty">Nobody yet. Scan the code to jump in.</p>
                 : <PlayerGrid players={h.players} phase={h.phase} manage />}
               {adding && <AddName onDone={() => setAdding(false)} full={h.players.length >= MAX_PLAYERS} />}
               {h.readyCount < MIN_PLAYERS && (
@@ -222,12 +231,12 @@ function PlayerGrid({ players, phase, manage, wide }: { players: HostPlayer[]; p
   const cols = wide ? (n <= 9 ? 3 : n <= 12 ? 4 : 5) : n <= 9 ? 3 : 4;
   return (
     <ul className={`tv-grid size-${size}`} style={{ ["--cols" as string]: cols }} aria-label="Players">
-      {shown.map((p) => <PlayerTile key={p.id} p={p} phase={phase} manage={manage} />)}
+      {shown.map((p) => <PlayerTile key={p.id} p={p} index={players.indexOf(p)} phase={phase} manage={manage} />)}
     </ul>
   );
 }
 
-function PlayerTile({ p, phase, manage }: { p: HostPlayer; phase: HostView["phase"]; manage?: boolean }) {
+function PlayerTile({ p, index, phase, manage }: { p: HostPlayer; index: number; phase: HostView["phase"]; manage?: boolean }) {
   const [open, setOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(p.name);
@@ -246,6 +255,7 @@ function PlayerTile({ p, phase, manage }: { p: HostPlayer; phase: HostView["phas
         </form>
       ) : (
         <button className="tv-tile-btn" disabled={!manage} onClick={() => setOpen(!open)} aria-expanded={manage ? open : undefined} aria-label={manage ? `${p.name}, options` : undefined}>
+          <Avatar name={p.name} index={index} />
           <span className="tv-tile-name">{p.name}</span>
           {status && <span className="tv-tile-status">{status}</span>}
           {showTick && (p.locked ? <span className="tv-tick" aria-label="locked in">✓</span> : <span className="tv-wait-dots" aria-label="still answering">…</span>)}
