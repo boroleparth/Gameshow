@@ -191,20 +191,32 @@ span.gl-held-chip { cursor: default; color: var(--gl-gold); }
 .gl.compact .gl-bank-gem .gl-bank-n { font-size: 1.05rem; }
 .gl.compact .gl-pick { top: -7px; right: -5px; min-width: 18px; height: 18px; font-size: 0.62rem; }
 .gl.compact .gl-side { justify-content: space-between; }
-.gl.compact .gl-mine { display: grid; grid-template-columns: auto 1fr; grid-template-areas: "gems gems" "held act"; align-items: center; }
-.gl.compact .gl-mine > .gl-mine-block:first-child { grid-area: gems; }
+/* Phones: the hand opens up into the side column: bank, buttons, last move, then a thin strip of your gems and held cards. */
+.gl.compact .gl-mine { display: contents; }
+.gl.compact .gl-side > .gl-bank { order: 0; }
+.gl.compact .gl-mine > .gl-act { order: 1; }
+.gl.compact .gl-side-info { order: 2; }
+.gl.compact .gl-mine > .gl-mine-block:first-child { order: 3; }
 .gl.compact .gl-mine > .gl-mine-block:has(.gl-mine-patrons) { display: none; }
-.gl.compact .gl-mine > .gl-mine-block:has(.gl-mine-held) { grid-area: held; }
-.gl.compact .gl-mine > .gl-act { grid-area: act; }
+.gl.compact .gl-mine > .gl-mine-block:has(.gl-mine-held) { order: 4; flex-direction: row; align-items: center; gap: 8px; }
+.gl.compact .gl-mine > .gl-mine-block:has(.gl-mine-held)::before { content: "Holding"; font: 800 0.7rem var(--body); color: var(--gl-muted); text-transform: uppercase; letter-spacing: 0.08em; }
 .gl.compact .gl-mine .gl-tallies { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
+.gl.compact .gl-mine .gl-tally-sum { display: none; }
+.gl.compact .gl-mine .gl-tally { padding: 3px 2px; }
 .gl.compact .gl-act-hint { display: none; }
 .gl.compact .gl-act .row { flex-wrap: nowrap; }
-.gl-side-info { flex: 1 1 auto; min-height: 0; overflow: hidden; margin: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; font-weight: 700; font-size: 0.85rem; color: var(--gl-muted); }
-.gl-side-info .gl-gem { vertical-align: -0.3em; }
-.gl-side-hint { color: var(--gl-text); }
+.gl-side-info { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
+.gl.compact .gl-side-info .gl-patrons { flex-direction: row; flex-wrap: nowrap; gap: 5px; padding-right: 8px; }
+.gl.compact .gl-side-info .gl-patron-slot { flex: 1 1 0; min-width: 0; }
+.gl.compact .gl-side-info .gl-patron { height: auto; min-height: 44px; padding: 4px 5px; gap: 4px; border-radius: 8px; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4); }
+.gl.compact .gl-side-info .gl-cameo { display: none; }
+.gl.compact .gl-side-info .gl-patron-body { gap: 3px; padding-right: 10px; }
+.gl.compact .gl-side-info .gl-patron-name { font-size: 0.6rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gl.compact .gl-side-info .gl-patron-fame { top: 3px; right: 4px; font-size: 0.8rem; }
+.gl.compact .gl-side-info .gl-need { gap: 2px; }
+.gl.compact .gl-side-info .gl-stall { width: 15px; height: 18px; font-size: 0.62rem; }
 .gl-drawer-scrim { position: fixed; inset: 0; z-index: 40; background: rgba(5, 6, 12, 0.55); display: flex; justify-content: flex-end; }
 .gl-drawer { width: min(360px, 88vw); height: 100%; box-sizing: border-box; overflow-y: auto; padding: 10px calc(12px + var(--safe-r)) 12px 12px; background: #14182b; border-left: 1px solid var(--gl-gold); display: flex; flex-direction: column; gap: 8px; animation: gl-drawer-in 0.18s ease-out; }
-.gl-drawer .gl-patrons { display: flex; flex-direction: column; gap: 6px; }
 @keyframes gl-drawer-in { from { transform: translateX(40px); opacity: 0; } }
 .gl.compact .gl-bank-n small { display: none; }
 .gl.compact .gl-patrons { flex-direction: column; flex-wrap: nowrap; }
@@ -215,10 +227,10 @@ span.gl-held-chip { cursor: default; color: var(--gl-gold); }
 .gl.compact .gl-mine-gems > span { flex-direction: row; gap: 1px; font-size: 9px; }
 .gl.compact .gl-mine-gems b { font-size: 13px; }
 .gl.compact .gl-mine-stalls .gl-stall { width: 22px; height: 28px; font-size: 0.8rem; }
-.gl.compact .gl-card.mini { --cw: 34px; }
+.gl.compact .gl-card.mini { --cw: 24px; }
 .gl.compact .gl-act { width: 100%; margin: 0; gap: 4px; }
 .gl.compact .gl-act-hint { font-size: 0.75rem; }
-.gl.compact .gl-act .btn { min-height: 40px; }
+.gl.compact .gl-act .btn { min-height: 36px; }
 @media (max-height: 560px), (max-width: 900px) {
   .gl-dialog { padding: 12px; }
   .gl-card.big { --cw: 116px; }
@@ -236,7 +248,7 @@ span.gl-held-chip { cursor: default; color: var(--gl-gold); }
   .gl.compact .gl-bank-gem { min-height: 38px; }
   .gl.compact .gl-bank-gem .gl-gem { font-size: 11px; }
   .gl.compact .gl-mine-stalls .gl-stall { height: 24px; }
-  .gl.compact .gl-card.mini { --cw: 26px; }
+  .gl.compact .gl-card.mini { --cw: 22px; }
   .gl.compact .gl-act-hint { display: none; }
   .gl.compact .gl-act .btn { min-height: 36px; }
 }
