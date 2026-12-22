@@ -106,7 +106,7 @@ function rectOf(...sels: string[]): DOMRect | null {
 const centred = (r: DOMRect, w: number, h: number) => new DOMRect(r.left + r.width / 2 - w / 2, r.top + r.height / 2 - h / 2, w, h);
 
 function buyFlights(b: BuyEvent, mine: boolean): Fly[] {
-  const tabPlayers = ".gl-tabs [role=tab]:nth-child(3)", tabBank = ".gl-tabs [role=tab]:nth-child(1)";
+  const tabPlayers = ".gl-drawer-btn", tabBank = ".gl-bank";
   const own = mine ? ".gl-mine " : ".gl-players ";
   const from = b.from === "market"
     ? rectOf(`[data-slot="${b.tier}-${b.slot}"]`)
@@ -269,7 +269,7 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
   const [sel, setSel] = useState<Colour[]>([]);
   const [picked, setPicked] = useState<Picked>(null);
   const [showResults, setShowResults] = useState(true);
-  const [tab, setTab] = useState<"bank" | "patrons" | "players">("bank");
+  const [drawer, setDrawer] = useState(false);
   const [menu, setMenu] = useState(false);
   const [flies, setFlies] = useState<Fly[]>([]);
   // Patrons: remember where each tile sat, so a visiting patron can fly from there to its new player.
@@ -282,8 +282,8 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
       for (const [id, who] of owners) {
         if (patronOwner.current.has(id)) continue;
         const pat = v.players.find((p) => p.id === who)!.patrons.find((x) => x.id === id)!;
-        const from = patronRects.current.get(id) ?? rectOf(".gl-tabs [role=tab]:nth-child(2)");
-        const to = rectOf(`[data-seat="${who}"] .gl-patron-chip`, `[data-seat="${who}"]`, ".gl-tabs [role=tab]:nth-child(3)");
+        const from = patronRects.current.get(id) ?? rectOf(".gl-drawer-btn");
+        const to = rectOf(`[data-seat="${who}"] .gl-patron-chip`, `[data-seat="${who}"]`, ".gl-drawer-btn");
         if (from && to) add.push({ id: ++flyId, from, to, delay: v.lastBuy?.who === who ? 600 : 0, patron: pat });
       }
     }
@@ -461,6 +461,7 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
         {!compact && last && <span className="gl-last" aria-live="polite"><LogText text={last.text} /></span>}
         <span className="grow" />
         {banner && <span className={`gl-turn ${myTurn ? "mine" : ""}`}>{banner}</span>}
+        {compact && <button className="btn ghost sm gl-drawer-btn" onClick={() => setDrawer(true)} aria-expanded={drawer}>Patrons</button>}
         <button className="btn ghost sm gl-sound" onClick={toggleSound} aria-pressed={!muted} aria-label={muted ? "Sound is off. Turn it on" : "Sound is on. Turn it off"} title={muted ? "Sound off" : "Sound on"}>
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" />{muted
             ? <path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -486,10 +487,8 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
         <main className="gl-main">
           {market}
           <aside className="gl-side">
-            <div className="gl-tabs" role="tablist">
-              {(["bank", "patrons", "players"] as const).map((k) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{k[0].toUpperCase() + k.slice(1)}</button>)}
-            </div>
-            <div className="gl-tab-body">{tab === "bank" ? bank : tab === "patrons" ? patrons : players}</div>
+            {bank}
+            <p className="gl-side-info" aria-live="polite">{last && <span><LogText text={last.text} /></span>}{free && <span className="gl-side-hint">{takeHint}</span>}</p>
             {mine}
           </aside>
         </main>
@@ -502,6 +501,16 @@ function Table({ v, host, status }: { v: GlintView; host: boolean; status?: stri
           </main>
           {mine}
         </>
+      )}
+      {compact && drawer && (
+        <div className="gl-drawer-scrim" onClick={() => setDrawer(false)}>
+          <aside className="gl-drawer" role="dialog" aria-label="Patrons and players" onClick={(e) => e.stopPropagation()}>
+            <div className="row between"><span className="tag">Patrons · 3 fame each</span><button className="btn ghost sm" onClick={() => setDrawer(false)}>Close</button></div>
+            {patrons}
+            <span className="tag">Players</span>
+            {players}
+          </aside>
+        </div>
       )}
       {prompt > 0 && <div className="gl-yourturn" key={prompt} aria-hidden="true"><span>{isLocal() && me ? `${me.name}'s turn` : "Your turn"}</span></div>}
       {flies.map((f) => <Flyer key={f.id} f={f} done={() => setFlies((all) => all.filter((x) => x.id !== f.id))} />)}

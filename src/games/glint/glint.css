@@ -186,12 +186,26 @@ span.gl-held-chip { cursor: default; color: var(--gl-gold); }
 .gl.compact .gl-market { gap: 5px; }
 .gl.compact .gl-row { gap: 5px; }
 .gl-side { min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.gl-tabs { display: flex; gap: 4px; background: var(--gl-panel); border-radius: 10px; padding: 3px; flex: none; }
-.gl-tabs button { flex: 1; min-height: 34px; border: 0; border-radius: 8px; background: none; color: var(--gl-text); font: 700 0.8rem var(--gl-serif); cursor: pointer; }
-.gl-tabs button.on { background: var(--gl-gold); color: #2a1f0e; }
-.gl-tab-body { flex: 1 1 auto; min-height: 104px; overflow: auto; }
-.gl.compact .gl-bank { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 8px 6px 4px 0; overflow: visible; }
-.gl.compact .gl-bank-gem { min-height: 46px; font-size: 13px; padding: 2px 8px; }
+.gl.compact .gl-bank { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; padding: 8px 8px 0 0; overflow: visible; flex: none; }
+.gl.compact .gl-bank-gem { min-height: 44px; font-size: 11px; padding: 2px 4px; gap: 3px; justify-content: center; border-radius: 10px; }
+.gl.compact .gl-bank-gem .gl-bank-n { font-size: 1.05rem; }
+.gl.compact .gl-pick { top: -7px; right: -5px; min-width: 18px; height: 18px; font-size: 0.62rem; }
+.gl.compact .gl-side { justify-content: space-between; }
+.gl.compact .gl-mine { display: grid; grid-template-columns: auto 1fr; grid-template-areas: "gems gems" "held act"; align-items: center; }
+.gl.compact .gl-mine > .gl-mine-block:first-child { grid-area: gems; }
+.gl.compact .gl-mine > .gl-mine-block:has(.gl-mine-patrons) { display: none; }
+.gl.compact .gl-mine > .gl-mine-block:has(.gl-mine-held) { grid-area: held; }
+.gl.compact .gl-mine > .gl-act { grid-area: act; }
+.gl.compact .gl-mine .gl-tallies { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
+.gl.compact .gl-act-hint { display: none; }
+.gl.compact .gl-act .row { flex-wrap: nowrap; }
+.gl-side-info { flex: 1 1 auto; min-height: 0; overflow: hidden; margin: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; font-weight: 700; font-size: 0.85rem; color: var(--gl-muted); }
+.gl-side-info .gl-gem { vertical-align: -0.3em; }
+.gl-side-hint { color: var(--gl-text); }
+.gl-drawer-scrim { position: fixed; inset: 0; z-index: 40; background: rgba(5, 6, 12, 0.55); display: flex; justify-content: flex-end; }
+.gl-drawer { width: min(360px, 88vw); height: 100%; box-sizing: border-box; overflow-y: auto; padding: 10px calc(12px + var(--safe-r)) 12px 12px; background: #14182b; border-left: 1px solid var(--gl-gold); display: flex; flex-direction: column; gap: 8px; animation: gl-drawer-in 0.18s ease-out; }
+.gl-drawer .gl-patrons { display: flex; flex-direction: column; gap: 6px; }
+@keyframes gl-drawer-in { from { transform: translateX(40px); opacity: 0; } }
 .gl.compact .gl-bank-n small { display: none; }
 .gl.compact .gl-patrons { flex-direction: column; flex-wrap: nowrap; }
 .gl.compact .gl-player { padding: 7px; gap: 5px; }
@@ -219,7 +233,6 @@ span.gl-held-chip { cursor: default; color: var(--gl-gold); }
 /* Very short phones held sideways (iPhone SE, 320px tall): keep the Take gems button on screen. */
 @media (max-height: 380px) {
   .gl.compact .gl-side { overflow-y: auto; }
-  .gl.compact .gl-tab-body { min-height: 0; }
   .gl.compact .gl-bank-gem { min-height: 38px; }
   .gl.compact .gl-bank-gem .gl-gem { font-size: 11px; }
   .gl.compact .gl-mine-stalls .gl-stall { height: 24px; }
