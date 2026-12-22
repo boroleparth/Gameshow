@@ -60,6 +60,29 @@ describe("Glint cards", () => {
     expect(PATRONS).toHaveLength(10);
     for (const c of COLOURS) expect(CARDS.filter((k) => k.bonus === c)).toHaveLength(18);
   });
+
+  it("has no two cards alike, and no colour's stalls lean on one other colour", () => {
+    expect(new Set(CARDS.map((c) => `${c.tier}${c.bonus}${JSON.stringify(c.cost)}`)).size).toBe(90);
+    for (const t of [1, 2, 3]) {
+      // gems of each colour asked for, summed over a tier: every colour about as wanted as the others
+      const asked = Object.fromEntries(COLOURS.map((c) => [c, 0]));
+      for (const k of CARDS.filter((x) => x.tier === t)) {
+        for (const [c, n] of Object.entries(k.cost)) asked[c] += n!;
+        // nothing costs more than 14 or fewer than 3
+        const total = Object.values(k.cost).reduce((a, b) => a + b!, 0);
+        expect(total).toBeGreaterThanOrEqual(3);
+        expect(total).toBeLessThanOrEqual(14);
+      }
+      const v = Object.values(asked);
+      expect(Math.max(...v) - Math.min(...v)).toBeLessThanOrEqual(3);
+      // one colour's stalls never ask for more than 13 gems of a single other colour in a tier
+      for (const b of COLOURS) for (const c of COLOURS) {
+        if (b === c) continue;
+        const n = CARDS.filter((x) => x.tier === t && x.bonus === b).reduce((a, x) => a + (x.cost[c] ?? 0), 0);
+        expect(n).toBeLessThanOrEqual(13);
+      }
+    }
+  });
 });
 
 describe("Glint setup", () => {
