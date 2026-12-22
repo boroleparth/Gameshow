@@ -627,25 +627,31 @@ function PickDialog({ v, me, picked, free, onClose, act, busy, error }: { v: Gli
 function DiscardDialog({ n, me, act, busy, error }: { n: number; me: SeatView; act: (p: Promise<Ack>) => Promise<boolean>; busy: boolean; error: string }) {
   const [back, setBack] = useState<Gem[]>([]);
   const count = (g: Gem) => back.filter((x) => x === g).length;
-  const add = (g: Gem) => { if (back.length < n && me.gems[g] - count(g) > 0) { setBack([...back, g]); sfx("giveback", { arg: g }); } };
+  // Picking past the limit swaps out the earliest pick, so a choice can always be changed.
+  const add = (g: Gem) => { if (me.gems[g] - count(g) > 0) { setBack([...(back.length >= n ? back.slice(1) : back), g]); sfx("giveback", { arg: g }); } };
   const undo = (g: Gem) => { const i = back.lastIndexOf(g); if (i >= 0) setBack(back.filter((_, j) => j !== i)); };
   return (
     <Dialog title={`Give back ${n} gems`}>
       <div className="gl-dialog-col">
         <h2>Give back {n} gem{n > 1 ? "s" : ""}</h2>
-        <p>You can carry {MAX_GEMS}. Tap a gem to put it back in the bank.</p>
+        <p>You can carry {MAX_GEMS}. Pick {n} to put back in the bank: tap a gem or + to pick it, − to change your mind. Tapping another gem once you have {n} swaps out your first pick. Nothing goes back until you press Give back.</p>
         <div className="gl-give">
           {GEMS.filter((g) => me.gems[g]).map((g) => (
             <span key={g} className={`gl-give-gem ${count(g) ? "on" : ""}`}>
-              <button onClick={() => add(g)} disabled={back.length >= n || me.gems[g] - count(g) < 1} aria-label={`Give back a ${GEM_NAME[g]}`}><GemIcon g={g} loose size="2.6em" /><b>{me.gems[g] - count(g)}</b></button>
-              {count(g) > 0 ? <button className="gl-undo" onClick={() => undo(g)} aria-label={`Keep a ${GEM_NAME[g]}`}>{count(g)} going back · undo</button> : <small>keep</small>}
+              <button className="gl-give-pick" onClick={() => add(g)} disabled={me.gems[g] - count(g) < 1} aria-label={`Give back a ${GEM_NAME[g]}`}><GemIcon g={g} loose size="2.6em" /><b>{me.gems[g] - count(g)}</b><small>keep</small></button>
+              <span className="gl-give-step">
+                <button onClick={() => undo(g)} disabled={!count(g)} aria-label={`Keep a ${GEM_NAME[g]}`}>−</button>
+                <span className="gl-give-n" aria-live="polite">{count(g)}<small>back</small></span>
+                <button onClick={() => add(g)} disabled={me.gems[g] - count(g) < 1} aria-label={`Give back another ${GEM_NAME[g]}`}>+</button>
+              </span>
             </span>
           ))}
         </div>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="gl-dialog-btns">
-          <span className="grow gl-strong">{sum(me.gems)} → {sum(me.gems) - back.length} gems</span>
-          <button className="btn gl-btn" disabled={back.length !== n || busy} onClick={() => act(api.move({ type: "discard", gems: back }))}>Give back and end turn</button>
+          <span className="grow gl-strong">{back.length} of {n} picked</span>
+          {back.length > 0 && <button className="btn ghost sm" disabled={busy} onClick={() => setBack([])}>Start over</button>}
+          <button className="btn gl-btn" disabled={back.length !== n || busy} onClick={() => act(api.move({ type: "discard", gems: back }))}>{back.length === n ? "Give back and end turn" : `Pick ${n - back.length} more`}</button>
         </div>
       </div>
     </Dialog>

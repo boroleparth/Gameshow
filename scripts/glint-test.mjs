@@ -122,7 +122,7 @@ try {
     // a dialog the turn left open: give back gems, or pick a patron
     if (await pg.locator(".gl-give").count()) {
       await shot(p, `5-give-back-${p.who === "host" ? "host" : p.who.split(" ")[0]}`);
-      while (await pg.getByRole("button", { name: "Give back and end turn" }).isDisabled()) await pg.locator('.gl-give button[aria-label^="Give back"]:enabled').first().click();
+      while (!(await pg.getByRole("button", { name: "Give back and end turn" }).count())) await pg.locator('.gl-give button[aria-label^="Give back"]:enabled').first().click();
       await pg.getByRole("button", { name: "Give back and end turn" }).click();
       await pg.locator(".gl-give").waitFor({ state: "detached", timeout: 8000 }); // over the internet the answer takes a moment
       gives++;

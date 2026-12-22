@@ -154,9 +154,14 @@ span.gl-held-chip { cursor: default; color: var(--gl-gold); }
 .gl-give { display: flex; gap: 10px; flex-wrap: wrap; }
 .gl-give-gem { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 76px; padding: 8px 6px; border-radius: 12px; background: var(--gl-panel); border: 1px solid var(--gl-line); font-size: 16px; }
 .gl-give-gem.on { border-color: var(--gl-gold); }
-.gl-give-gem > button:first-child { background: none; border: 0; color: var(--gl-text); display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; font: 700 1.2rem var(--gl-serif); min-height: 44px; }
-.gl-give-gem small { font-weight: 800; color: var(--gl-muted); }
-.gl-undo { background: none; border: 0; color: var(--gl-gold); font: 800 0.75rem var(--body); cursor: pointer; min-height: 32px; }
+.gl-give-pick { background: none; border: 0; color: var(--gl-text); display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; font: 700 1.2rem var(--gl-serif); min-height: 44px; }
+.gl-give-gem small { font: 800 0.72rem var(--body); color: var(--gl-muted); }
+.gl-give-pick:disabled { cursor: default; }
+.gl-give-step { display: flex; align-items: center; gap: 6px; }
+.gl-give-step button { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--gl-gold); background: rgba(11, 13, 24, 0.6); color: var(--gl-text); font: 700 1.2rem/1 var(--body); cursor: pointer; }
+.gl-give-step button:disabled { opacity: 0.3; cursor: default; }
+.gl-give-n { display: flex; flex-direction: column; align-items: center; min-width: 22px; font: 700 1.1rem/1 var(--gl-serif); }
+.gl-give-gem.on .gl-give-n { color: var(--gl-gold); }
 .gl-patron-pick { display: flex; gap: 14px; flex-wrap: wrap; }
 .gl-patron-pick button { background: none; border: 3px solid transparent; border-radius: 14px; padding: 2px; cursor: pointer; }
 .gl-patron-pick button:hover, .gl-patron-pick button:focus-visible { border-color: var(--gl-gold); }

@@ -65,14 +65,21 @@ try {
     await fits(page, `${who} table`);
 
     // play: the tray always belongs to whoever's turn it is
-    let turns = 0, buys = 0, reloaded = false, trayOk = true;
+    let turns = 0, buys = 0, reloaded = false, trayOk = true, undoChecked = false;
     while (turns < 400 && !(await page.locator(".gl-results").count())) {
       const turn = (await page.locator(".gl-turn").textContent()).trim();
       const name = turn.replace(/'s turn$/, "");
       const tray = (await page.locator(".gl-mine .tag").first().textContent()).trim();
       if (/'s turn$/.test(turn) && !tray.startsWith(`${name}'s gems`)) trayOk = false;
       if (await page.locator(".gl-give").count()) {
-        while (await page.getByRole("button", { name: "Give back and end turn" }).isDisabled()) await page.locator('.gl-give button[aria-label^="Give back"]:enabled').first().click();
+        if (!undoChecked) {
+          await page.locator('.gl-give .gl-give-pick:enabled').first().click();
+          const picked = await page.locator(".gl-give-gem.on").count();
+          await page.locator('.gl-give button[aria-label^="Keep a"]:enabled').first().click();
+          check(picked === 1 && !(await page.locator(".gl-give-gem.on").count()), `${who}: a gem picked to give back can be unpicked`);
+          undoChecked = true;
+        }
+        while (!(await page.getByRole("button", { name: "Give back and end turn" }).count())) await page.locator('.gl-give button[aria-label^="Give back"]:enabled').first().click();
         await page.getByRole("button", { name: "Give back and end turn" }).click();
       } else if (await page.locator(".gl-patron-pick").count()) {
         await page.locator(".gl-patron-pick button").first().click();
