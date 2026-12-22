@@ -238,6 +238,7 @@ span.gl-held-chip { cursor: default; color: var(--gl-gold); }
 .gl-tally { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 4px 2px; border-radius: 8px; background: rgba(11, 13, 24, 0.45); min-width: 0; }
 .gl-tally.dim { opacity: 0.4; }
 .gl-tally-top { display: inline-flex; align-items: center; gap: 3px; }
+.gl-tally-stall { display: inline-flex; align-items: center; line-height: 0; }
 .gl-tally-hand { display: inline-flex; align-items: center; gap: 1px; font: 700 0.85rem/1 var(--gl-serif); }
 .gl-tally .gl-stall { width: 18px; height: 20px; font-size: 0.72rem; }
 .gl-tally-nostall { width: 18px; }

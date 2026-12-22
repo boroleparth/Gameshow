@@ -79,7 +79,7 @@ function Tally({ who, g, hand, stall, big }: { who: string; g: Gem; hand: number
     <span className={`gl-tally ${big ? "big" : ""} ${total ? "" : "dim"}`} aria-label={`${GEM_NAME[g]}: ${hand} in hand${g === "moon" ? "" : `, ${stall} from stalls, ${total} in all`}`}>
       <span className="gl-tally-top">
         <span className="gl-tally-hand" data-hand={`${who}-${g}`}><GemIcon g={g} size={big ? "1.7em" : "1.25em"} /><b>{hand}</b></span>
-        {g === "moon" ? <span className="gl-tally-nostall" /> : <span data-stall={`${who}-${g}`}><Stall c={g} n={stall} dim={!stall} /></span>}
+        {g === "moon" ? <span className="gl-tally-nostall" /> : <span className="gl-tally-stall" data-stall={`${who}-${g}`}><Stall c={g} n={stall} dim={!stall} /></span>}
       </span>
       <span className="gl-tally-sum" style={{ color: TONE[g].light }}>{g === "moon" ? "wild" : `= ${total}`}</span>
     </span>
