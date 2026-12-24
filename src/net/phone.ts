@@ -5,6 +5,7 @@ import type { Ack, PlayerState, Request, ToPhone } from "../../shared/types";
 import { peerIdFor } from "../../shared/types";
 import type { Move } from "../../shared/glint/game";
 import type { GlintHostAction } from "../../shared/glint/types";
+import type { TasteHostAction, TasteMove } from "../../shared/taste/types";
 import { newPeer, type Peer } from "./peer";
 import { dialRelay, relayEnabled, type PhoneLink } from "./relay";
 
@@ -186,6 +187,11 @@ export function vote(roundId: string, target: string) { return request({ type: "
 export function glintMove(move: Move) { return request({ type: "glint", move }); }
 /** Glint: the host's buttons (start, play again, end, skip a turn, remove a seat). */
 export function glintHost(action: GlintHostAction) { return request({ type: "glintHost", action }); }
+
+/** Poor Taste: play an answer, or judge. */
+export function tasteMove(move: TasteMove) { return request({ type: "taste", move }); }
+/** Poor Taste: the host's buttons (settings, start, skip a round, free a seat). */
+export function tasteHost(action: TasteHostAction) { return request({ type: "tasteHost", action }); }
 
 export function leave(message?: string) {
   clearSeat();

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { MAX_NAME, type PlayMode } from "../../shared/types";
 import { join, peek, setMessage, usePhone } from "../net/phone";
-import { forgetSavedRoom, savedRoomInfo, startHost } from "../net/host";
+import { forgetSavedRoom, savedRoomInfo, startHost, type HostedGame } from "../net/host";
 import { setMode } from "../mode";
-import { goFullscreenLandscape } from "../device";
+import { goFullscreenLandscape, useAnyOrientation } from "../device";
 import { unlockAudio } from "../sound";
 import { InstallHint } from "../components/InstallHint";
 import { GAMES, gameById, type GameInfo } from "../games/registry";
@@ -23,6 +23,7 @@ export function Home() {
   const go = (v: View) => { setMessage(null); setView(v); };
 
   const game = "game" in view ? gameById(view.game) ?? GAMES[0] : null;
+  useAnyOrientation(!!game?.upright);
   const notice = message && <p className="notice" role="status">{message}</p>;
 
   if (view.at === "picker") {
@@ -136,8 +137,8 @@ function HostName({ g, onBack }: { g: GameInfo; onBack: () => void }) {
     e.preventDefault();
     if (!name.trim()) return;
     unlockAudio();
-    goFullscreenLandscape();
-    startHost(false, { mode: "online", hostName: name.trim(), game: g.id === "glint" ? "glint" : "offscript" });
+    if (!g.upright) goFullscreenLandscape();
+    startHost(false, { mode: "online", hostName: name.trim(), game: g.id as HostedGame });
     setMode("host");
   };
   return (
@@ -186,7 +187,7 @@ function JoinForm({ g, onBack, notice }: { g: GameInfo; onBack: () => void; noti
 
   const submit = async (asName: string) => {
     unlockAudio();
-    goFullscreenLandscape();
+    if (!g.upright) goFullscreenLandscape();
     setBusy(true);
     setError("");
     const r = await join(code, asName);

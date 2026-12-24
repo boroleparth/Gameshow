@@ -3,8 +3,9 @@
 import type { ComponentType } from "react";
 import type { PlayMode } from "../../shared/types";
 import { OffScriptArt } from "./offscript/Art";
-import { SoonArt } from "./SoonArt";
 import { GlintArt } from "./glint/art";
+import { TasteArt } from "./taste/art";
+import { TASTE_NAME } from "../../shared/taste/types";
 
 export interface GameInfo {
   id: string;
@@ -16,6 +17,7 @@ export interface GameInfo {
   colour: string;       // the game's card colour
   modes: PlayMode[];    // the ways this game can be played
   ready: boolean;       // false: shown as "Coming soon"
+  upright?: boolean;    // also plays on a phone held upright
   oneScreen?: boolean;  // can also be played by everyone on one device, passing turns
   Art: ComponentType<{ size?: number }>;
 }
@@ -46,7 +48,19 @@ export const GAMES: GameInfo[] = [
     ready: true,
     Art: GlintArt,
   },
-  { id: "game-three", name: "Game three", pitch: "And another one after that.", steps: [], players: [3, 20], minutes: 15, colour: "#4ecdc4", modes: ["online"], ready: false, Art: SoonArt },
+  {
+    id: "taste",
+    name: TASTE_NAME,
+    pitch: "Fill in the blank with something awful. For adults.",
+    steps: ["A question with a blank goes on the table", "Everyone drops an answer face down", "The judge picks a favourite. Its owner scores and judges next"],
+    players: [3, 20],
+    minutes: 30,
+    colour: "#4ecdc4",
+    modes: ["online"],
+    ready: true,
+    upright: true,
+    Art: TasteArt,
+  },
 ];
 
 export const gameById = (id: string) => GAMES.find((g) => g.id === id);

@@ -1,6 +1,7 @@
 // Types shared by the server and the app.
 import type { GlintHostAction, GlintView } from "./glint/types";
 import type { Move } from "./glint/game";
+import type { TasteHostAction, TasteMove, TasteView } from "./taste/types";
 
 export type AnswerType =
   | "person-in-room" | "number" | "object" | "place" | "action" | "food"
@@ -161,6 +162,7 @@ export interface PlayerState {
   v?: string; // the laptop's app version: phones on an older one update themselves
   table?: TableView; // online rooms only: the shared screen everyone sees
   glint?: GlintView; // Glint rooms: the whole table as this player may see it
+  taste?: TasteView; // Poor Taste rooms: the table, with only this player's own hand
 }
 
 /** Online rooms: what every player sees on the shared side of their screen. Never holds the imposter before Show imposter. */
@@ -192,7 +194,9 @@ export type Request =
   | { type: "vote"; roundId: string; target: string }
   | { type: "leave" }
   | { type: "glint"; move: Move }                 // Glint: a move by the player whose turn it is
-  | { type: "glintHost"; action: GlintHostAction }; // Glint: the host's buttons
+  | { type: "glintHost"; action: GlintHostAction } // Glint: the host's buttons
+  | { type: "taste"; move: TasteMove }            // Poor Taste: play an answer, or judge
+  | { type: "tasteHost"; action: TasteHostAction }; // Poor Taste: the host's buttons
 
 export type ToHost = { t: "req"; id: number; req: Request };
 

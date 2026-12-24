@@ -11,6 +11,8 @@ import { RelayHost, relayEnabled } from "./relay";
 import { attachLocal, joinLocal, leave as leaveSeat } from "./phone";
 import { GlintRoom, type GlintSnapshot } from "../../shared/glint/game";
 import { GlintEngine } from "../../shared/glint/engine";
+import { TasteRoom, type TasteSnapshot } from "../../shared/taste/game";
+import { TasteEngine } from "../../shared/taste/engine";
 
 const bank = (bankJson as QuestionBank).pairs;
 const ROOM_KEY = "offscript.hostRoom";
@@ -20,18 +22,22 @@ const HOST_NAME_KEY = "offscript.hostName";
 export type HostStatus = "starting" | "ready" | "reconnecting" | "offline";
 
 /** Which game this device is hosting. */
-export type HostedGame = "offscript" | "glint";
+export type HostedGame = "offscript" | "glint" | "taste";
 
 interface HostStore {
   game: HostedGame;
-  view: HostView | null; // Off Script only: Glint's host controls live in its own view
+  view: HostView | null; // Off Script only: the other games' host controls live in their own views
   status: HostStatus;
   error: string | null;
 }
 export const useHost = create<HostStore>(() => ({ game: "offscript", view: null, status: "starting", error: null }));
 
-let engine: HostEngine | GlintEngine | null = null;
-const isGlint = (e: HostEngine | GlintEngine | null): e is GlintEngine => e instanceof GlintEngine;
+type AnyEngine = HostEngine | GlintEngine | TasteEngine;
+type AnySnapshot = (RoomSnapshot & { game?: undefined }) | GlintSnapshot | TasteSnapshot;
+let engine: AnyEngine | null = null;
+/** Off Script's host view. The other games have none. */
+const viewOf = (e: AnyEngine) => (e instanceof HostEngine ? e.view() : null);
+const gameOf = (s: { game?: string } | null): HostedGame => (s?.game === "glint" || s?.game === "taste" ? s.game : "offscript");
 let peer: Peer | null = null;
 let relay: RelayHost | null = null;
 let linkSeq = 0;
@@ -46,7 +52,7 @@ export function savedRoomInfo(): { code: string; game: HostedGame; mode: PlayMod
   try {
     const s = JSON.parse(localStorage.getItem(ROOM_KEY) ?? "null");
     if (!s?.code) return null;
-    return { code: s.code, game: s.game === "glint" ? "glint" : "offscript", mode: s.mode ?? "tv", phase: s.phase ?? "lobby", at: Number(localStorage.getItem(ROOM_AT_KEY) ?? 0) };
+    return { code: s.code, game: gameOf(s), mode: s.mode ?? "tv", phase: s.phase ?? "lobby", at: Number(localStorage.getItem(ROOM_AT_KEY) ?? 0) };
   } catch { return null; }
 }
 
@@ -66,11 +72,11 @@ export const savedSettings = (): Partial<Settings> | undefined => {
   try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") ?? undefined; } catch { return undefined; }
 };
 
-function save(snap: RoomSnapshot | GlintSnapshot) {
+function save(snap: RoomSnapshot | GlintSnapshot | TasteSnapshot) {
   try {
     localStorage.setItem(ROOM_KEY, JSON.stringify(snap));
     localStorage.setItem(ROOM_AT_KEY, String(Date.now()));
-    if ("settings" in snap) localStorage.setItem(SETTINGS_KEY, JSON.stringify(snap.settings));
+    if ("settings" in snap && !("game" in snap)) localStorage.setItem(SETTINGS_KEY, JSON.stringify(snap.settings));
   } catch { /* storage blocked */ }
 }
 
@@ -81,22 +87,26 @@ function save(snap: RoomSnapshot | GlintSnapshot) {
 export function startHost(resume: boolean, opts: { mode?: PlayMode; hostName?: string; game?: HostedGame } = {}) {
   if (engine) return;
   const saved = resume ? localStorage.getItem(ROOM_KEY) : null;
-  let snap: (RoomSnapshot & { game?: undefined }) | GlintSnapshot | null = null;
+  let snap: AnySnapshot | null = null;
   try { snap = saved ? JSON.parse(saved) : null; } catch { snap = null; }
-  const game: HostedGame = snap ? (snap.game === "glint" ? "glint" : "offscript") : opts.game ?? "offscript";
+  const game: HostedGame = snap ? gameOf(snap) : opts.game ?? "offscript";
   if (opts.hostName) localStorage.setItem(HOST_NAME_KEY, opts.hostName);
   if (game === "glint") {
     let room: GlintRoom;
     try { room = snap?.game === "glint" ? GlintRoom.restore(snap) : new GlintRoom(makeCode()); } catch { room = new GlintRoom(makeCode()); }
     engine = newGlintEngine(room);
+  } else if (game === "taste") {
+    let room: TasteRoom;
+    try { room = snap?.game === "taste" ? TasteRoom.restore(snap) : new TasteRoom(makeCode()); } catch { room = new TasteRoom(makeCode()); }
+    engine = newTasteEngine(room);
   } else {
     const fresh = () => new Room(makeCode(), bank, savedSettings(), opts.mode ?? "tv");
     let room: Room;
-    try { room = snap && snap.game !== "glint" ? Room.restore(snap as RoomSnapshot, bank) : fresh(); } catch { room = fresh(); }
+    try { room = snap && !snap.game ? Room.restore(snap as RoomSnapshot, bank) : fresh(); } catch { room = fresh(); }
     engine = newEngine(room);
   }
   const e = engine;
-  useHost.setState({ game, view: isGlint(e) ? null : e.view(), status: "starting", error: null });
+  useHost.setState({ game, view: viewOf(e), status: "starting", error: null });
   save(e.room.snapshot());
   if (relayEnabled) registerRelay(!!saved);
   else register(!!saved, 0);
@@ -135,10 +145,13 @@ function hostKey(): string {
 const newEngine = (room: Room) =>
   new HostEngine(room, bank, (view, snap) => { useHost.setState({ view }); save(snap); }, __APP_VERSION__);
 const newGlintEngine = (room: GlintRoom) => new GlintEngine(room, (snap) => save(snap), __APP_VERSION__);
+const newTasteEngine = (room: TasteRoom) => new TasteEngine(room, (snap) => save(snap), __APP_VERSION__);
 
 /** The same game, under a fresh code: used when another device already has this one. */
-function freshEngine(e: HostEngine | GlintEngine) {
-  return isGlint(e) ? newGlintEngine(new GlintRoom(makeCode())) : newEngine(new Room(makeCode(), bank, e.room.settings, e.room.mode));
+function freshEngine(e: AnyEngine): AnyEngine {
+  if (e instanceof GlintEngine) return newGlintEngine(new GlintRoom(makeCode()));
+  if (e instanceof TasteEngine) return newTasteEngine(new TasteRoom(makeCode()));
+  return newEngine(new Room(makeCode(), bank, e.room.settings, e.room.mode));
 }
 
 /** Attach the room to the relay (Cloudflare). */
@@ -157,7 +170,7 @@ function registerRelay(restoring: boolean) {
         const next = freshEngine(e);
         engine = next;
         if (next.room.mode === "online") seatHost();
-        useHost.setState({ view: isGlint(next) ? null : next.view() });
+        useHost.setState({ view: viewOf(next) });
         save(engine.room.snapshot());
         return registerRelay(false);
       }
@@ -188,7 +201,7 @@ function register(restoring: boolean, attempt: number) {
         const next = freshEngine(e);
         engine = next;
         if (next.room.mode === "online") seatHost();
-        useHost.setState({ view: isGlint(next) ? null : next.view() });
+        useHost.setState({ view: viewOf(next) });
         return register(false, 0);
       }
       // After a reload the old registration lingers for a bit: keep trying.
@@ -219,7 +232,7 @@ function wire(conn: DataConnection) {
 }
 
 export function hostAction(a: HostAction) {
-  if (!engine || isGlint(engine)) return { ok: false as const, error: "No room open." };
+  if (!(engine instanceof HostEngine)) return { ok: false as const, error: "No room open." };
   return engine.action(a);
 }
 

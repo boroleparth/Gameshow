@@ -31,6 +31,16 @@ export const isIOS = () =>
 
 const isTouch = () => matchMedia("(pointer: coarse)").matches;
 
+/** For games that also play upright: hides the "turn your phone" screen and lets the device turn freely. */
+export function useAnyOrientation(on = true) {
+  useEffect(() => {
+    if (!on) return;
+    document.body.classList.add("any-orientation");
+    (async () => { try { await (screen.orientation as any)?.lock?.("any"); } catch { /* unsupported */ } })();
+    return () => document.body.classList.remove("any-orientation");
+  }, [on]);
+}
+
 /** On phones in a browser tab, go fullscreen and try to lock landscape. Failures are ignored. */
 export async function goFullscreenLandscape() {
   if (!isTouch() || isStandalone()) {

@@ -7,6 +7,7 @@ import { PlayerScreen } from "./screens/PlayerScreen";
 import { OnlineGame } from "./games/offscript/Online";
 import { GlintGame } from "./games/glint/Glint";
 import { GlintLocal } from "./games/glint/Local";
+import { TasteGame } from "./games/taste/Taste";
 import { RotateOverlay } from "./components/RotateOverlay";
 import { useUpdate } from "./update";
 
@@ -18,7 +19,7 @@ export function App() {
   const banner = updating && <div className="offline updating" role="status">Updating to the latest version…</div>;
 
   // TV mode: this screen is the shared TV, and players use their phones.
-  if (mode === "host" && host.game !== "glint" && host.view?.mode !== "online") return <>{banner}<HostScreen /></>;
+  if (mode === "host" && host.game === "offscript" && host.view?.mode !== "online") return <>{banner}<HostScreen /></>;
 
   if (mode === "local") return <>{banner}<GlintLocal /><RotateOverlay /></>;
 
@@ -28,12 +29,16 @@ export function App() {
     const status = host.status === "ready" ? null : host.status === "starting" ? "Connecting…" : host.error ?? "Reconnecting…";
     body = state?.glint
       ? <GlintGame state={state} status={status} />
+      : state?.taste
+      ? <TasteGame state={state} status={status} />
       : state?.table
       ? <OnlineGame state={state} host={host.view} status={status} />
       : <div className="screen waiting"><h1>Opening the room…</h1>{host.error && <p className="error">{host.error}</p>}</div>;
   } else if (mode === "phone" && state) {
     body = state.glint
       ? <GlintGame state={state} status={connected || updating ? null : "Reconnecting…"} />
+      : state.taste
+      ? <TasteGame state={state} status={connected || updating ? null : "Reconnecting…"} />
       : state.table
       ? <OnlineGame state={state} status={connected || updating ? null : "Reconnecting…"} />
       : <PlayerScreen me={state.me} code={state.code} sound={state.sound} />;
@@ -50,7 +55,7 @@ export function App() {
   return (
     <>
       {banner}
-      {mode === "phone" && state && !state.table && !state.glint && !connected && !updating && <div className="offline" role="status">Reconnecting…</div>}
+      {mode === "phone" && state && !state.table && !state.glint && !state.taste && !connected && !updating && <div className="offline" role="status">Reconnecting…</div>}
       {body}
       <RotateOverlay />
     </>

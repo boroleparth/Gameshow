@@ -4,13 +4,22 @@ A hub of party games that runs in the browser. Pick a game, make a room, and fri
 
 **Play:** https://boroleparth.github.io/Gameshow/
 
-Games live in `src/games/`: the picker lists them from `src/games/registry.ts`, and each game has its own folder (info, art, screens). Off Script is the first game; the next two are placeholders until they're named and built.
+Games live in `src/games/`: the picker lists them from `src/games/registry.ts`, and each game has its own folder (info, art, screens). Off Script, Glint and Poor Taste (a working title) are playable.
 
 ## Online play
 
 The person who makes the room plays too, with the host buttons (Start, Reveal, Show imposter, Next round) in the top bar of their screen. Every screen is split in two: the left side is the same for everyone (who has answered, the real question and everyone's answers at Reveal, the imposter and every vote), and the right side is private (your question, your answer, your vote, your points). Answers travel to the host when you lock in, and are shown to everyone only at Reveal. Everyone connects through the relay (`relay/`), which works on any network.
 
 Tests: `npm run test:online` plays a full online game in real browsers (host plus 4 phones, with reloads), and `npm run test:online:relay` does the same through a local copy of the relay.
+
+## Poor Taste
+
+A fill-in-the-blank card game for 3 to 20 adults, online only. A question goes on the table, everyone drops an answer face down, and the judge opens them and picks a favourite. Its owner scores and judges the next round. It also plays on a phone held upright.
+
+- Rules, clock and what each device may see: `shared/taste/` (tests in `tests/taste.test.ts`). Screens: `src/games/taste/`.
+- The name is a working title, set once as `TASTE_NAME` in `shared/taste/types.ts`.
+- The cards in `shared/taste/deck.json` are under **CC BY-NC-SA 4.0**, not the terms of the rest of the code. Read `shared/taste/DECK-LICENSE.md` before changing or reusing them: the credit has to stay in the game, and the game can't make money.
+- `npm run test:taste` plays a full game in real browsers (`PLAYERS=20 ROUNDS=1` for a full table), and `npm run test:taste:relay` does the same through a local relay.
 
 ## Off Script in TV mode
 

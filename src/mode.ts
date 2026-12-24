@@ -14,6 +14,9 @@ export const useMode = create<{ mode: Mode }>(() => ({
 
 export const setMode = (mode: Mode) => useMode.setState({ mode });
 
+/** Poor Taste: a reload mid-round would lose the cards someone is choosing. */
+const tasteRoundOn = () => { const p = usePhone.getState().state?.taste?.phase; return p === "choose" || p === "judge"; };
+
 /** Called once at startup: a reloaded laptop takes its room back; a phone returns to its seat. */
 export function initMode() {
   const { mode } = useMode.getState();
@@ -25,10 +28,12 @@ export function initMode() {
   setUpdateGate(() => {
     const m = useMode.getState().mode;
     if (m === "host") {
+      if (tasteRoundOn()) return false;
       const phase = useHost.getState().view?.phase;
       const me = usePhone.getState().state?.me; // online: the host is typing an answer too
       return (!phase || phase === "lobby" || phase === "imposter" || phase === "gameover") && !(me?.kind === "question" && !me.locked);
     }
+    if (tasteRoundOn()) return false;
     const me = usePhone.getState().state?.me;
     return !(me?.kind === "question" && !me.locked);
   });
