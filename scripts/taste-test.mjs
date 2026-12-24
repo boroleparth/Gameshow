@@ -77,6 +77,17 @@ try {
       if (hit(box(".pt-panel h1"), box(".pt-stand"))) out.push("the panel covers the question");
       if (hit(box(".pt-choice"), box(".pt-stand"))) out.push("the settings cover the room code");
       if (hit(box(".pt-you"), box(".pt-stand"))) out.push("your score covers the question");
+      for (const t of document.querySelectorAll(".pt-tags .pt-name")) for (const q of document.querySelectorAll(".pt-stand, .pt-question.flat, .pt-grid .pt-card")) if (hit(t.getBoundingClientRect(), q.getBoundingClientRect())) out.push(`${t.textContent}'s tag is covered`);
+      if (hit(box(".pt-swipe"), box(".pt-stand")) || hit(box(".pt-swipe"), box(".pt-card.hand.on"))) out.push("the swipe hint overlaps something");
+      // words stay whole: each stretch without a space or hyphen sits on one line
+      for (const c of document.querySelectorAll(".pt-card.hand, .pt-card.open")) {
+        const walk = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+        for (let n; (n = walk.nextNode());) for (const m of n.data.matchAll(/[^\s-]+/g)) {
+          const r = document.createRange();
+          r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+          if (r.getClientRects().length > 1) out.push(`"${m[0]}" is split`);
+        }
+      }
       return [...new Set(out)];
     });
     check(!bad.length, `${p.who} ${what} fits${bad.length ? `: ${bad.join("; ")}` : ""}`);
@@ -119,6 +130,24 @@ try {
   const code = (await host.page.textContent(".code-big")).trim();
   check(/^[A-Z]{4}$/.test(code), `room code ${code}`);
   await shoot(host, "1-lobby-alone");
+
+  // ---- an upright phone can use the picker; Off Script still asks for sideways
+  {
+    const ctx = await browser.newContext({ ...devices["iPhone 13"], defaultBrowserType: undefined });
+    const page = await ctx.newPage();
+    watch(page, "upright picker");
+    await page.goto(APP);
+    await page.waitForSelector(".game-card");
+    await page.screenshot({ path: `${OUT}0-hub-phone.png` });
+    check(!(await page.locator(".rotate-overlay").isVisible()), "an upright phone sees the game picker");
+    await page.getByRole("button", { name: /Off Script/ }).click();
+    check(await page.locator(".rotate-overlay").isVisible(), "Off Script still asks for a sideways phone");
+    await page.reload();
+    await page.getByRole("button", { name: /Poor Taste/ }).click();
+    await page.getByRole("button", { name: "Join a friend's room" }).click();
+    check(!(await page.locator(".rotate-overlay").isVisible()), "and gets to Poor Taste's join page without turning");
+    await ctx.close();
+  }
 
   const joinAs = async (p) => {
     await p.page.goto(`${APP}?room=${code}&game=taste`);
@@ -166,6 +195,21 @@ try {
     check(!!judge, `round ${rounds}: ${judge?.name} judges, ${answerers.length} answer`);
     if (big.includes(judge)) await shoot(judge, "3-judge-waits");
     for (const p of answerers) {
+      if (p.who === "phone" && !shots.has("keys")) {
+        shots.add("keys");
+        check(await p.page.locator(".pt-swipe").isVisible(), "upright phone shows the swipe hint");
+        const read = () => p.page.evaluate(() => { const h = document.querySelector(".pt-hand"); return { top: h.scrollTop, y: document.querySelector(".pt-hand-in").getBoundingClientRect().top, page: document.querySelector(".pt-top").getBoundingClientRect().top }; });
+        const before = await read();
+        let moved = false;
+        await p.page.locator(".pt-card.hand").first().focus();
+        for (let k = 0; k < 9; k++) { await p.page.keyboard.press("Tab"); const at = await read(); if (at.top || at.y !== before.y || at.page !== before.page) moved = true; }
+        await p.page.locator(".pt-card.hand").last().evaluate((e) => e.scrollIntoView());
+        await p.page.waitForTimeout(100);
+        const end = await read();
+        check(!moved && end.y === before.y && end.page === before.page, "moving through the cards by keyboard keeps the hand in place");
+        check(!(await p.page.locator(".pt-swipe").count()), "the hint goes once they've swiped");
+        await p.page.locator(".pt-hand").evaluate((e) => { e.scrollLeft = 0; });
+      }
       const cards = p.page.locator(".pt-card.hand");
       if (await cards.count() !== 10) check(false, `${p.name} has ${await cards.count()} cards`);
       for (let k = 0; k < 3 && !(await p.page.locator(".pt-act .pt-btn.go").count()); k++) {

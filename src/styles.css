@@ -408,7 +408,7 @@ textarea { resize: none; }
   }
   .rotate-title { font-family: var(--head); font-size: 2rem; font-weight: 600; }
   .rotate-icon { color: var(--yellow); animation: tilt 2s ease-in-out infinite; }
-  body { overflow: hidden; }
+  body:not(.any-orientation) { overflow: hidden; }
 }
 @keyframes tilt { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
 

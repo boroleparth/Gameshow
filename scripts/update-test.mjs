@@ -11,8 +11,10 @@ const { chromium } = await import("playwright").catch(() => require("playwright"
 const env = { ...process.env, BASE: "/Gameshow/", VITE_PEER_HOST: "127.0.0.1", VITE_PEER_PORT: "9000", VITE_PEER_SECURE: "false" };
 const build = (sha) => execSync("npx vite build --outDir dist-test --emptyOutDir", { env: { ...env, GITHUB_SHA: sha }, stdio: "ignore" });
 const procs = [];
+// npx starts the server as a child of its own: stop the whole group, or the port stays taken.
+const stop = (p) => { try { process.kill(-p.pid); } catch { /* gone */ } };
 const start = (args, ready) => new Promise((res, rej) => {
-  const p = spawn("npx", args, { env, stdio: ["ignore", "pipe", "pipe"] });
+  const p = spawn("npx", args, { env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
   procs.push(p);
   const t = setTimeout(() => rej(new Error(args.join(" ") + " did not start")), 20000);
   const on = (d) => String(d).includes(ready) && (clearTimeout(t), res(p));
@@ -32,6 +34,8 @@ try {
   const tv = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
   tv.on("dialog", (d) => d.accept());
   await tv.goto(URL);
+  await tv.locator("button.game-card").first().click(); // Off Script
+  await tv.getByRole("radio", { name: /One TV/ }).click();
   await tv.getByRole("button", { name: "Host on this screen" }).click();
   await tv.waitForSelector(".tv-code");
   await tv.waitForFunction(() => !document.querySelector(".tv-status"), null, { timeout: 20000 });
@@ -52,7 +56,8 @@ try {
 
   // Publish version B while the round is open.
   build("bbbbbbb");
-  preview.kill();
+  stop(preview);
+  await new Promise((r) => setTimeout(r, 500));
   preview = await start(["vite", "preview", "--outDir", "dist-test", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], "4173");
   for (const p of [tv, ...phones]) await poke(p);
   await tv.waitForTimeout(4000);
@@ -88,7 +93,7 @@ try {
 } catch (e) {
   console.error(e); failures++;
 } finally {
-  procs.forEach((p) => p.kill());
+  procs.forEach(stop);
 }
 console.log(failures ? `\n${failures} problem(s)` : "\nAll update checks passed");
 process.exit(failures ? 1 : 0);

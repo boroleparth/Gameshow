@@ -219,7 +219,7 @@ export class TasteRoom {
 
   /** Ends the round with no point. The answers on the table go back to the players who gave them. */
   private drop(reason: string) {
-    for (const play of this.plays) this.player(play.seat)?.hand.push(...play.cards);
+    for (const play of this.plays) (this.player(play.seat)?.hand ?? this.spent).push(...play.cards); // spent: their owner left the table
     const q = this.question;
     this.clearTable();
     this.question = q;

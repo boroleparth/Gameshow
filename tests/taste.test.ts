@@ -215,6 +215,17 @@ describe("people coming and going", () => {
     expect(r.phase).toBe("judge");
   });
 
+  it("keeps every card when someone who answered is removed and the round is skipped", () => {
+    const { r, drop } = table(5); r.start();
+    const a = others(r).find((p) => p.id !== r.hostId)!;
+    playAll(r, [a]);
+    drop(a.id);
+    r.remove(a.id);
+    r.skipRound();
+    expect(new Set(cardsInGame(r)).size).toBe(ANSWERS.length);
+    expect(cardsInGame(r).length).toBe(ANSWERS.length);
+  });
+
   it("passes the judging on when the winner leaves before the next round", () => {
     const { r, clock, drop } = table(4); r.start();
     playAll(r); land(r, clock); openAll(r);

@@ -23,7 +23,7 @@ export function Home() {
   const go = (v: View) => { setMessage(null); setView(v); };
 
   const game = "game" in view ? gameById(view.game) ?? GAMES[0] : null;
-  useAnyOrientation(!!game?.upright);
+  useAnyOrientation(!game || !!game.upright); // the picker works either way up; each game says if it does
   const notice = message && <p className="notice" role="status">{message}</p>;
 
   if (view.at === "picker") {

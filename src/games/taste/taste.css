@@ -49,7 +49,8 @@
 .pt-centre { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
 
 /* ---------- people ---------- */
-/* behind the table */
+/* the people sit behind the table; their tags are in front of it */
+.pt-tags { position: relative; z-index: 1; pointer-events: none; }
 .pt-people { list-style: none; margin: 0; padding: 0; position: relative; z-index: 0; }
 .pt-person.judge { z-index: 90 !important; }
 .pt-person { position: absolute; transition: left 0.6s cubic-bezier(.2,.8,.2,1), top 0.6s cubic-bezier(.2,.8,.2,1); }
@@ -133,7 +134,7 @@ button.pt-card:not(:disabled) { cursor: pointer; }
 
 /* ---------- your hand ---------- */
 .pt-hand { position: absolute; z-index: 20; inset: auto 0 0; pointer-events: none; }
-.pt-hand-in { position: relative; height: 100%; }
+.pt-hand-in { position: relative; height: 100%; overflow-x: visible; overflow-y: clip; }
 .pt-card.hand { pointer-events: auto; padding: calc(14 * var(--u)); border-radius: 14px; transition: transform 0.35s cubic-bezier(.2,.8,.2,1), background-color 0.15s; animation: pt-deal 0.45s cubic-bezier(.2,.8,.2,1) backwards; }
 .pt-card.hand:hover:not(:disabled):not(.on) { background: #fffdf6; }
 .pt-card.hand > span { display: block; }
@@ -195,15 +196,15 @@ button.pt-card:not(:disabled) { cursor: pointer; }
 .pt.tall .pt-start p { margin-top: 6px; }
 .pt.tall .pt-hand { overflow-x: auto; overflow-y: hidden; pointer-events: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .pt.tall .pt-hand::-webkit-scrollbar { display: none; }
-.pt.tall .pt-you { left: 14px; bottom: calc(286 * var(--u)); padding: 4px 12px; font-size: 1.05rem; }
-.pt-swipe { position: absolute; left: 16px; top: 34px; width: 90px; font-size: 0.95rem; line-height: 1.25; display: none; }
+.pt.tall .pt-you { left: 10px; bottom: calc(318 * var(--u)); padding: 2px 10px; font-size: 1.05rem; }
+.pt-swipe { position: absolute; z-index: 21; right: 12px; bottom: calc(318 * var(--u)); width: 4.8em; text-align: right; font-size: 0.88rem; font-weight: 800; line-height: 1.2; pointer-events: none; background: var(--plum); border-radius: 8px; padding: 2px 0; }
 .pt.tall .pt-act { left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); max-width: none; }
 .pt.tall .pt-act .pt-btn { width: 100%; min-height: 58px; font-size: 1.3rem; }
 .pt.tall .pt-act .pt-pill { text-align: center; }
 .pt-judging { position: absolute; z-index: 30; left: 0; right: 0; bottom: 0; display: flex; }
 .pt-judging .pt-foot { left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
 .pt-judging .pt-grid { display: grid; overflow-y: auto; scrollbar-width: none; min-height: 0; align-content: start; -webkit-mask-image: linear-gradient(transparent, #000 12px); mask-image: linear-gradient(transparent, #000 12px); }
-.pt-judging .pt-card { position: relative; width: 100%; padding: 10px; }
+.pt-judging .pt-card { position: relative; }
 .pt.tall .pt-judging { flex-direction: column; padding: 0 20px; }
 .pt.tall .pt-judging .pt-question { margin: 0 14px; border-radius: 16px; padding: 0.6em 0.8em; min-height: 5.4em; }
 .pt.tall .pt-judging .pt-grid { flex: 1; grid-template-columns: repeat(3, 1fr); gap: 14px 10px; padding: 18px 4px 104px; }
@@ -222,6 +223,7 @@ button.pt-card:not(:disabled) { cursor: pointer; }
 .pt.short .pt-start p { margin-top: 4px; font-size: 0.85rem; }
 .pt.short .pt-stand.lobby { gap: 18px; }
 /* no headroom above the people here, so the tag sits beside the head */
+.pt.short .pt-name { top: 54%; }
 .pt.short .pt-judge { bottom: auto; top: 8%; left: 88%; transform: none; }
 .pt.short .pt-you { left: calc(14px + var(--safe-l)); bottom: calc(152 * var(--u)); padding: 3px 10px; font-size: 1rem; }
 .pt.short .pt-act { right: calc(14px + var(--safe-r)); bottom: calc(166 * var(--u)); max-width: 30vw; }
@@ -231,7 +233,6 @@ button.pt-card:not(:disabled) { cursor: pointer; }
 .pt.short .pt-judging { gap: 16px; padding: 0 calc(20px + var(--safe-r)) 0 calc(20px + var(--safe-l)); }
 .pt.short .pt-judging .pt-question { flex: 0 0 34%; align-self: flex-start; border-radius: 14px; min-height: 5em; }
 .pt.short .pt-judging .pt-grid { flex: 1; grid-template-columns: repeat(5, 1fr); gap: 12px 8px; padding: 6px 4px 20px; }
-.pt.short .pt-judging .pt-card { padding: 7px; }
 .pt.short .pt-judging .pt-foot { left: calc(20px + var(--safe-l)); right: auto; width: 34%; }
 .pt.short .pt-judging .pt-foot .pt-btn { font-size: 1.05rem; min-height: 48px; padding: 6px 10px; width: 100%; }
 

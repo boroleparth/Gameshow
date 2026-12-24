@@ -117,11 +117,24 @@ function leaveRoom(host: boolean) {
   setMode("home");
 }
 
-/** Text size for a card: smaller as the text grows, and small enough that its longest word fits the width. */
-const fit = (text: string, base: number, steps: [number, number][], width: number) => {
-  const word = Math.max(...text.split(/[\s-]+/).map((w) => w.length));
-  return Math.min(base * (steps.find(([n]) => text.length <= n)?.[1] ?? steps[steps.length - 1][1]), width / (word * 0.56));
-};
+/** Text size for a card: smaller as the text grows. */
+const fit = (text: string, base: number, steps: [number, number][]) => base * (steps.find(([n]) => text.length <= n)?.[1] ?? steps[steps.length - 1][1]);
+
+let pen: CanvasRenderingContext2D | null = null;
+/** How wide a word is, in ems of the card font. */
+function ems(word: string) {
+  pen ??= document.createElement("canvas").getContext("2d");
+  if (!pen) return word.length * 0.6;
+  pen.font = '600 100px Fredoka, "Trebuchet MS", system-ui, sans-serif';
+  return pen.measureText(word).width / 100;
+}
+/** A card's words. One too long for the card is set smaller on its own, so it never splits. */
+function Words({ text, size, width }: { text: string; size: number; width: number }) {
+  return <>{text.split(/(\s+)/).map((word, i) => {
+    const widest = Math.max(...word.split(/(?<=-)/).map(ems)) * size; // a hyphen is a fine place to break
+    return widest > width ? <span key={i} style={{ fontSize: `${(width / widest) * 0.98}em` }}>{word}</span> : word;
+  })}</>;
+}
 /** Last resort for the longest texts: shrink until everything fits its box. */
 function useShrink<T extends HTMLElement>(size: number, ...on: unknown[]) {
   const ref = useRef<T>(null);
@@ -171,7 +184,7 @@ function StandingQuestion({ l, text, pick, answers }: { l: Layout; text: string;
   const length = text.length + answers.join("").length;
   const size = length <= 75 ? 1 : length <= 115 ? 0.86 : length <= 165 ? 0.74 : 0.64;
   const long = length > 115;
-  const [w, minH, bottom, font] = l.shape === "wide" ? [long ? 350 : 270, 230, 506, 27] : l.shape === "tall" ? [long ? 290 : 240, 200, 478, 23] : [long ? 380 : 300, 104, 204, 19];
+  const [w, minH, bottom, font] = l.shape === "wide" ? [long ? 350 : 270, 230, 506, 27] : l.shape === "tall" ? [long ? 290 : 240, 200, 478, 23] : [long ? 380 : 300, 98, 208, 19];
   const drop = l.table.cy - (l.shape === "wide" ? 392 : l.shape === "tall" ? 318 : 206) * l.u;
   return (
     <div className="pt-stand" style={{ left: l.table.cx - (w * l.u) / 2, width: w * l.u, bottom: l.H - bottom * l.u - drop }}>
@@ -205,29 +218,27 @@ function Table({ v, l, act }: Shared) {
     }
   }
   const pair = (v.question?.pick ?? 1) > 1;
+  const people = around.map((p, i) => {
+    const s = seats[i];
+    const won = !!lifted && v.result!.winner === p.id;
+    const w = won ? s.w * (l.shape === "wide" ? 1.2 : l.shape === "tall" ? 1.35 : 1.1) : s.w;
+    const x = won ? Math.min(l.W - w * 0.62, Math.max(w * 0.62, s.x)) : s.x; // room for their arms
+    return {
+      p, s, won, w,
+      isJudge: v.judge === p.id && v.phase !== "lobby" && v.phase !== "over",
+      box: { left: x - w / 2, top: s.y - w * 1.333, width: w, height: w * 1.333, zIndex: Math.round(s.y / 10) + (won ? 5 : 0) } as CSSProperties,
+    };
+  });
 
   return (
     <>
       <ul className="pt-people" aria-label="Players">
-        {around.map((p, i) => {
-          const s = seats[i];
-          const won = !!lifted && v.result!.winner === p.id;
-          const isJudge = v.judge === p.id && v.phase !== "lobby" && v.phase !== "over";
-          const w = won ? s.w * (l.shape === "wide" ? 1.2 : l.shape === "tall" ? 1.35 : 1.1) : s.w;
-          const x = won ? Math.min(l.W - w * 0.62, Math.max(w * 0.62, s.x)) : s.x; // room for their arms
-          const named = s.named || won;
-          return (
-            <li key={p.id} className={`pt-person ${p.connected ? "" : "away"} ${won ? "won" : ""} ${isJudge ? "judge" : ""}`}
-              style={{ left: x - w / 2, top: s.y - w * 1.333, width: w, height: w * 1.333, zIndex: Math.round(s.y / 10) + (won ? 5 : 0) }}>
-              <Person index={v.players.indexOf(p)} look={s.look} cheer={won} />
-              {named
-                ? <span className="pt-name" style={{ fontSize: Math.max(11, w * 0.14) }}>{p.name}{v.phase !== "lobby" && <b>{p.score}</b>}</span>
-                : <span className="sr-only">{p.name}{v.phase !== "lobby" && `, ${p.score} points`}</span>}
-              {isJudge && <span className="pt-judge" style={{ fontSize: Math.max(11, w * 0.14) }}>{s.named ? "Judge" : p.name}</span>}
-              {!p.connected && named && <span className="pt-away">Away</span>}
-            </li>
-          );
-        })}
+        {people.map(({ p, s, won, isJudge, box }) => (
+          <li key={p.id} className={`pt-person ${p.connected ? "" : "away"} ${won ? "won" : ""}`} style={box}>
+            <Person index={v.players.indexOf(p)} look={s.look} cheer={won} />
+            <span className="sr-only">{p.name}{v.phase !== "lobby" && `, ${p.score} points`}{isJudge && ", judge"}{!p.connected && ", away"}</span>
+          </li>
+        ))}
       </ul>
       <div className="pt-disc shadow" aria-hidden="true" style={disc(d * 0.041)} />
       <div className="pt-disc side" aria-hidden="true" style={disc(d * 0.0275)} />
@@ -239,6 +250,20 @@ function Table({ v, l, act }: Shared) {
           ))}
           {judging && l.shape === "wide" && <TableAnswers v={v} l={l} act={act} />}
         </div>
+      </div>
+      {/* Name tags go in front of the table edge, so it never covers a name or a score. */}
+      <div className="pt-tags" aria-hidden="true">
+        {people.map(({ p, s, won, isJudge, w, box }) => {
+          const named = s.named || won;
+          const fontSize = Math.max(11, w * 0.14);
+          return (
+            <div key={p.id} className={`pt-person ${won ? "won" : ""} ${isJudge ? "judge" : ""}`} style={box}>
+              {named && <span className="pt-name" style={{ fontSize }}>{p.name}{v.phase !== "lobby" && <b>{p.score}</b>}</span>}
+              {isJudge && <span className="pt-judge" style={{ fontSize }}>{s.named ? "Judge" : p.name}</span>}
+              {!p.connected && named && <span className="pt-away">Away</span>}
+            </div>
+          );
+        })}
       </div>
     </>
   );
@@ -343,15 +368,24 @@ function Choose({ v, l, act, busy }: Shared) {
 function Hand({ l, hand, picked, pick, disabled, onPick }: { l: Layout; hand: HandCard[]; picked: number[]; pick: number; disabled: boolean; onPick: (id: number) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState(0);
+  const [swiped, setSwiped] = useState(false);
   const tall = l.shape === "tall";
   const n = hand.length;
-  const [w, h, gap, font, up] = l.shape === "wide" ? [150, 216, 113, 17, 64] : tall ? [142, 200, 100, 18, 66] : [112, 160, 80, 13.5, 40];
+  const [w, h, gap, font, up] = l.shape === "wide" ? [150, 216, 113, 17, 64] : tall ? [142, 200, 100, 18, 56] : [112, 160, 80, 13.5, 40];
   const step = tall ? gap : Math.min(gap * (10 / Math.max(n, 7)) , 128);
   const wide = tall ? ((n - 1) * step + w + 48) * l.u : l.W;
   const mid = tall ? scroll + l.W / 2 : l.W / 2;
   const base = (l.shape === "wide" ? 78 : tall ? 162 : 58) * l.u;
+  const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    if (!tall) return;
+    e.currentTarget.scrollTop = 0; // focus moving along the cards may only slide them sideways
+    setScroll(e.currentTarget.scrollLeft);
+    if (e.currentTarget.scrollLeft > 24) setSwiped(true);
+  };
   return (
-    <div className={`pt-hand ${disabled ? "off" : ""}`} ref={box} style={{ height: (h + up + (tall ? 80 : 40)) * l.u }} onScroll={(e) => tall && setScroll(e.currentTarget.scrollLeft)}>
+    <>
+    {tall && !swiped && !disabled && wide > l.W + 24 && <span className="pt-swipe">Swipe for all {n}</span>}
+    <div className={`pt-hand ${disabled ? "off" : ""}`} ref={box} style={{ height: (h + up + (tall ? 80 : 40)) * l.u }} onScroll={onScroll}>
       <div className="pt-hand-in" style={{ width: wide }}>
         {hand.map((c, i) => {
           const x = tall ? (24 + i * step + w / 2) * l.u : l.W / 2 + (i - (n - 1) / 2) * step * l.u;
@@ -360,19 +394,19 @@ function Hand({ l, hand, picked, pick, disabled, onPick }: { l: Layout; hand: Ha
           const on = order >= 0;
           const turn = from * (tall ? 4 : 1.9) * (on ? 0.3 : 1);
           const dip = from * from * (tall ? 7 : l.shape === "wide" ? 2.1 : 1.1) - (on ? up : 0);
-          const textW = (i === n - 1 ? w - 28 : step - (l.shape === "wide" ? 22 : 18)) * l.u;
-          const size = Math.max(9.5, fit(c.text, font * l.u, CARD_STEPS, textW));
+          const textW = (i === n - 1 ? w - 28 : step - (l.shape === "wide" ? 22 : tall ? 18 : 17)) * l.u;
+          const size = Math.max(9.5, fit(c.text, font * l.u, CARD_STEPS));
           return (
             <button key={c.id} className={`pt-card hand ${on ? "on" : ""}`} aria-pressed={on} disabled={disabled} onClick={() => onPick(c.id)}
               style={{ width: w * l.u, height: h * l.u, left: x - (w * l.u) / 2, bottom: base - (h * l.u) / 2, transform: `translateY(${dip * l.u}px) rotate(${turn}deg)`, zIndex: 10 + i, fontSize: size }}>
-              <span style={{ width: textW }}>{c.text}</span>
+              <span style={{ width: textW }}><Words text={c.text} size={size} width={textW} /></span>
               {on && pick > 1 && <b className="pt-order">{order + 1}</b>}
             </button>
           );
         })}
       </div>
-      {tall && scroll < 8 && n > 3 && picked.length === 0 && <span className="pt-swipe">Swipe for all {n}</span>}
     </div>
+    </>
   );
 }
 
@@ -388,7 +422,7 @@ function useAnswerTap(v: TasteView, act: Act, peek: (slot: number) => void) {
   };
 }
 
-function Answer({ v, i, style, onTap, reading }: { v: TasteView; i: number; style: CSSProperties & { fontSize: number }; onTap: (i: number) => void; reading?: boolean }) {
+function Answer({ v, i, style, onTap, reading }: { v: TasteView; i: number; style: CSSProperties & { fontSize: number; width: number; padding: number }; onTap: (i: number) => void; reading?: boolean }) {
   const s = v.slots[i];
   const ref = useShrink<HTMLButtonElement>(style.fontSize, s?.join(), style.width, style.height);
   const judge = v.you === v.judge;
@@ -396,7 +430,7 @@ function Answer({ v, i, style, onTap, reading }: { v: TasteView; i: number; styl
   return (
     <button ref={ref} className={`pt-card ${s ? "open" : "down"} ${(v.question?.pick ?? 1) > 1 ? "pair" : ""} ${v.picked === i ? "on" : ""} ${reading ? "reading" : ""}`}
       style={style} onClick={() => onTap(i)} disabled={!s && !judge} aria-pressed={judge && s ? v.picked === i : undefined} aria-label={judge && !s ? `Turn over answer ${i + 1}` : label}>
-      {s ? <span className="pt-lines">{s.map((t, k) => <span key={k}>{t}</span>)}</span> : <CardBack />}
+      {s ? <span className="pt-lines">{s.map((t, k) => <span key={k}><Words text={t} size={style.fontSize} width={style.width - 2 * style.padding - 7} /></span>)}</span> : <CardBack />}
     </button>
   );
 }
@@ -430,7 +464,7 @@ function TableAnswers({ v, l, act }: Pick<Shared, "v" | "l" | "act">) {
         const text = v.slots[i]?.join("  ") ?? "";
         return <Answer key={i} v={v} i={i} onTap={tap} reading={v.you !== v.judge && peek === i} style={{
           width: w * u, height: h * u, left: ((c - (k - 1) / 2) * gapX - w / 2) * u, top: (top + r * gapY - up) * u,
-          rotate: `${TILT[i % TILT.length]}deg`, padding: (n > 12 ? 10 : 15) * u, fontSize: fit(text, (n <= 5 ? 22 : n <= 12 ? 19 : 17) * u, n <= 5 ? [[45, 1], [80, 0.86], [130, 0.74], [999, 0.6]] : [[32, 1], [55, 0.86], [85, 0.72], [130, 0.62], [999, 0.52]], (w - (n > 12 ? 26 : 36)) * u),
+          rotate: `${TILT[i % TILT.length]}deg`, padding: (n > 12 ? 10 : 15) * u, fontSize: fit(text, (n <= 5 ? 22 : n <= 12 ? 19 : 17) * u, n <= 5 ? [[45, 1], [80, 0.86], [130, 0.74], [999, 0.6]] : [[32, 1], [55, 0.86], [85, 0.72], [130, 0.62], [999, 0.52]]),
         }} />;
       }))}
     </>
@@ -477,7 +511,7 @@ function Judging({ v, l, act, busy, judgeName }: Shared & { judgeName: string })
     <div className="pt-judging" style={{ top: (l.shape === "tall" ? 288 : 104) * l.u }}>
       <div className="pt-question flat" style={{ fontSize: Math.max(13, (l.shape === "tall" ? 22 : 19) * l.u * (length <= 80 ? 1 : length <= 130 ? 0.84 : 0.7)) }}><div><Question text={q.text} pick={q.pick} answers={answers} /></div></div>
       <div className="pt-grid" ref={grid}>
-        {v.slots.map((s, i) => <Answer key={i} v={v} i={i} onTap={tap} reading={!judge && peek === i} style={{ rotate: `${TILT[i % TILT.length] * 0.7}deg`, height: cardW * 1.38, fontSize: Math.max(9.5, fit(s?.join("  ") ?? "", 16 * l.u, l.shape === "tall" ? [[34, 1], [60, 0.86], [90, 0.76], [150, 0.64], [999, 0.55]] : [[24, 0.95], [45, 0.82], [75, 0.7], [999, 0.6]], cardW - 22)) }} />)}
+        {v.slots.map((s, i) => <Answer key={i} v={v} i={i} onTap={tap} reading={!judge && peek === i} style={{ rotate: `${TILT[i % TILT.length] * 0.7}deg`, width: cardW, height: cardW * 1.38, padding: l.shape === "tall" ? 10 : 7, fontSize: Math.max(9.5, fit(s?.join("  ") ?? "", 16 * l.u, l.shape === "tall" ? [[34, 1], [60, 0.86], [90, 0.76], [150, 0.64], [999, 0.55]] : [[24, 0.95], [45, 0.82], [75, 0.7], [999, 0.6]])) }} />)}
       </div>
       <div className="pt-foot">{foot}</div>
     </div>
