@@ -60,7 +60,11 @@
   position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; font: 600 14px/1.3 var(--head);
   background: var(--pt-card); color: var(--ink); border: 2.5px solid var(--ink); border-radius: 9px; padding: 1px 7px;
 }
-.pt-name { top: 66%; max-width: 150%; display: flex; gap: 6px; }
+.pt-name { top: 66%; display: flex; gap: 6px; }
+.pt.tall .pt-name { padding: 1px 4px; gap: 4px; border-width: 2px; }
+.pt-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pt-name > b { flex: none; font-weight: 600; }
+.pt-judge { max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
 .pt-judge { bottom: calc(100% + 2px); background: var(--yellow); }
 .pt-person.judge .pt-name { background: var(--yellow); }
 .pt-person.won .pt-name { background: var(--pt-pick); }

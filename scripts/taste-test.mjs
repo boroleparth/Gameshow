@@ -33,7 +33,7 @@ const start = (cmd, args, ready, cwd) => new Promise((res, rej) => {
 let failures = 0;
 const check = (ok, msg) => { console.log(`${ok ? "PASS" : "FAIL"}  ${msg}`); if (!ok) failures++; };
 const errors = [];
-const NAMES = ["Parth", "Mia", "Dev", "Sam", "Jo", "Ravi", "Ana", "Kit", "Omar", "Bea", "Leo", "Tess", "Yuki", "Finn", "Nia", "Raj", "Ivy", "Hugo", "Zoe", "Max"];
+const NAMES = ["Parth", "Mia", "Dev", "Sam", "Maximiliana-Rose", "Jonathan", "Ana", "Kit", "Omar", "Bea", "Leo", "Tess", "Yuki", "Finn", "Nia", "Raj", "Ivy", "Hugo", "Zoe", "Max"];
 const SCREENS = [
   ["laptop", { viewport: { width: 1280, height: 800 } }],
   ["phone", { ...devices["iPhone 13"], defaultBrowserType: undefined }],
@@ -78,9 +78,19 @@ try {
       if (hit(box(".pt-choice"), box(".pt-stand"))) out.push("the settings cover the room code");
       if (hit(box(".pt-you"), box(".pt-stand"))) out.push("your score covers the question");
       for (const t of document.querySelectorAll(".pt-tags .pt-name")) for (const q of document.querySelectorAll(".pt-stand, .pt-question.flat, .pt-grid .pt-card")) if (hit(t.getBoundingClientRect(), q.getBoundingClientRect())) out.push(`${t.textContent}'s tag is covered`);
+      const tags = [...document.querySelectorAll(".pt-tags .pt-name")].map((e) => ({ e, r: e.getBoundingClientRect(), s: e.querySelector("b")?.getBoundingClientRect() }));
+      tags.forEach(({ e, r, s }, i) => {
+        if (s && (s.left < r.left || s.right > r.right - 2)) out.push(`${e.textContent}: score outside its tag`);
+        const name = e.firstElementChild;
+        if (name.textContent.length < 6 && name.scrollWidth > name.clientWidth + 1) out.push(`${e.textContent}: short name cut`);
+        if (r.left < 0 || r.right > innerWidth) out.push(`${e.textContent}: tag off screen`);
+        // (a cheering winner and a full table's sides may overlap a neighbour)
+        const next = tags[i + 1];
+        if (next && tags.length < 8 && !document.querySelector(".pt-person.won") && hit(r, next.r)) out.push(`${e.textContent} runs into ${next.e.textContent}`);
+      });
       if (hit(box(".pt-swipe"), box(".pt-stand")) || hit(box(".pt-swipe"), box(".pt-card.hand.on"))) out.push("the swipe hint overlaps something");
       // words stay whole: each stretch without a space or hyphen sits on one line
-      for (const c of document.querySelectorAll(".pt-card.hand, .pt-card.open")) {
+      for (const c of document.querySelectorAll(".pt-card.hand, .pt-card.open, .pt-question mark")) {
         const walk = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
         for (let n; (n = walk.nextNode());) for (const m of n.data.matchAll(/[^\s-]+/g)) {
           const r = document.createRange();

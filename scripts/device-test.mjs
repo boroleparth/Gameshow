@@ -35,7 +35,7 @@ const ANSWERS = ["a mint", "flowers", "my grandmother's secret recipe book", "ðŸ
 
 const procs = [];
 const start = (cmd, args, ready, cwd) => new Promise((res, rej) => {
-  const p = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, BASE: "/Gameshow/" } });
+  const p = spawn(cmd, args, { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, BASE: "/Gameshow/" } });
   procs.push(p);
   const t = setTimeout(() => rej(new Error(`${cmd} ${args.join(" ")} did not start`)), 20000);
   const on = (d) => { if (String(d).includes(ready)) { clearTimeout(t); res(p); } };
@@ -251,11 +251,14 @@ try {
     await c.close();
   }
 
-  // Portrait phone: ask to turn sideways.
+  // Portrait phone: the picker works upright, but Off Script asks to turn sideways.
   const pc = await browser.newContext({ ...devices["Pixel 7"] });
   const pp = await pc.newPage();
   await pp.goto(APP);
-  check(await pp.isVisible(".rotate-overlay"), "portrait phone shows 'Turn your phone sideways'");
+  await pp.waitForSelector("button.game-card");
+  check(!(await pp.isVisible(".rotate-overlay")), "portrait phone can use the game picker");
+  await pp.locator("button.game-card").first().click();
+  check(await pp.isVisible(".rotate-overlay"), "portrait phone in Off Script shows 'Turn your phone sideways'");
   await pp.screenshot({ path: `${OUT}phone-portrait.png` });
 
   await browser.close();
@@ -263,7 +266,7 @@ try {
   console.error(e);
   failures++;
 } finally {
-  procs.forEach((p) => p.kill());
+  procs.forEach((p) => { try { process.kill(-p.pid); } catch { /* gone */ } }); // the whole group, or npx leaves its server running
 }
 if (errors.length) { console.log("\nConsole errors:\n- " + errors.join("\n- ")); failures++; }
 console.log(failures ? `\n${failures} problem(s)` : "\nAll device checks passed");

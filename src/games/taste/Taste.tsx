@@ -151,13 +151,14 @@ const CARD_STEPS: [number, number][] = [[38, 1], [60, 0.9], [85, 0.8], [999, 0.7
 
 // ---------------------------------------------------------------- the question
 /** The question with answers dropped into its blanks. A blank with no answer yet stays a blank. */
-function Question({ text, pick, answers }: { text: string; pick: number; answers: string[] }) {
+function Question({ text, pick, answers, size, width }: { text: string; pick: number; answers: string[]; size: number; width: number }) {
+  const whole = (s: string) => <Words text={s} size={size} width={width - 2 * 0.8 * size - 8 - 16} />; // less the card's padding and border, and the answer's own padding
   const out: ReactNode[] = [];
   const bare = (s: string) => s.replace(/\.$/, "");
   const parts = text.split("_");
   if (parts.length === 1) {
     out.push(text);
-    if (answers.length) out.push(<span key="a" className="pt-under">{answers.map((a, i) => <span key={i}><mark>{a}</mark>{i < answers.length - 1 && " "}</span>)}</span>);
+    if (answers.length) out.push(<span key="a" className="pt-under">{answers.map((a, i) => <span key={i}><mark>{whole(a)}</mark>{i < answers.length - 1 && " "}</span>)}</span>);
     else if (pick > 1) out.push(<span key="n" className="pt-under small">Pick {pick} cards.</span>);
     return <>{out}</>;
   }
@@ -171,7 +172,7 @@ function Question({ text, pick, answers }: { text: string; pick: number; answers
       if (a === undefined) out.push(<span key={`b${i}`} className="pt-nowrap"><span className="pt-blank" role="img" aria-label="blank" />{stop}</span>);
       else {
         const words = bare(a);
-        out.push(<wbr key={`w${i}`} />, <mark key={`m${i}`}>{words}{/[!?]$/.test(words) && stop.startsWith(".") ? stop.slice(1) : stop}</mark>);
+        out.push(<wbr key={`w${i}`} />, <mark key={`m${i}`}>{whole(words + (/[!?]$/.test(words) && stop.startsWith(".") ? stop.slice(1) : stop))}</mark>);
       }
     }
     if (rest) out.push(<span key={`t${i}`}>{rest}</span>);
@@ -185,10 +186,11 @@ function StandingQuestion({ l, text, pick, answers }: { l: Layout; text: string;
   const size = length <= 75 ? 1 : length <= 115 ? 0.86 : length <= 165 ? 0.74 : 0.64;
   const long = length > 115;
   const [w, minH, bottom, font] = l.shape === "wide" ? [long ? 350 : 270, 230, 506, 27] : l.shape === "tall" ? [long ? 290 : 240, 200, 478, 23] : [long ? 380 : 300, 98, 208, 19];
+  const px = Math.max(12.5, font * size * l.u);
   const drop = l.table.cy - (l.shape === "wide" ? 392 : l.shape === "tall" ? 318 : 206) * l.u;
   return (
     <div className="pt-stand" style={{ left: l.table.cx - (w * l.u) / 2, width: w * l.u, bottom: l.H - bottom * l.u - drop }}>
-      <div className="pt-question" style={{ minHeight: minH * l.u, fontSize: Math.max(12.5, font * size * l.u) }}><Question text={text} pick={pick} answers={answers} /></div>
+      <div className="pt-question" style={{ minHeight: minH * l.u, fontSize: px }}><Question text={text} pick={pick} answers={answers} size={px} width={w * l.u} /></div>
     </div>
   );
 }
@@ -218,13 +220,25 @@ function Table({ v, l, act }: Shared) {
     }
   }
   const pair = (v.question?.pick ?? 1) > 1;
+  // How wide a name tag wants to be: the name, the score and the tag's own padding.
+  const tall = l.shape === "tall"; // upright phones have the least room, so their tags are tighter
+  const tagFont = (w: number) => Math.max(tall && l.W < 350 ? 10 : 11, w * 0.14);
+  const tagWidth = (i: number) => ems(`${around[i].name}${around[i].score}`) * tagFont(seats[i].w) + (tall ? 17 : 27);
   const people = around.map((p, i) => {
     const s = seats[i];
     const won = !!lifted && v.result!.winner === p.id;
     const w = won ? s.w * (l.shape === "wide" ? 1.2 : l.shape === "tall" ? 1.35 : 1.1) : s.w;
     const x = won ? Math.min(l.W - w * 0.62, Math.max(w * 0.62, s.x)) : s.x; // room for their arms
+    // A name tag stops short of the screen edge and of the tags level with it; a short name leaves its spare room to
+    // the next one. Long names are cut; the score never is.
+    let room = Math.min(2 * Math.min(x, l.W - x) - 6, around.length > 8 ? Math.max(52, w * 1.3) : l.W);
+    for (const j of [i - 1, i + 1]) {
+      if (!seats[j]?.named || Math.abs(seats[j].y - s.y) >= tagFont(w) * 1.3 + 8) continue;
+      const gap = Math.abs(seats[j].x - s.x) - 3;
+      room = Math.min(room, Math.max(gap, 2 * gap - tagWidth(j)));
+    }
     return {
-      p, s, won, w,
+      p, s, won, w, room,
       isJudge: v.judge === p.id && v.phase !== "lobby" && v.phase !== "over",
       box: { left: x - w / 2, top: s.y - w * 1.333, width: w, height: w * 1.333, zIndex: Math.round(s.y / 10) + (won ? 5 : 0) } as CSSProperties,
     };
@@ -253,12 +267,12 @@ function Table({ v, l, act }: Shared) {
       </div>
       {/* Name tags go in front of the table edge, so it never covers a name or a score. */}
       <div className="pt-tags" aria-hidden="true">
-        {people.map(({ p, s, won, isJudge, w, box }) => {
+        {people.map(({ p, s, won, isJudge, w, room, box }) => {
           const named = s.named || won;
-          const fontSize = Math.max(11, w * 0.14);
+          const fontSize = tagFont(w);
           return (
             <div key={p.id} className={`pt-person ${won ? "won" : ""} ${isJudge ? "judge" : ""}`} style={box}>
-              {named && <span className="pt-name" style={{ fontSize }}>{p.name}{v.phase !== "lobby" && <b>{p.score}</b>}</span>}
+              {named && <span className="pt-name" style={{ fontSize, maxWidth: room }}><span>{p.name}</span>{v.phase !== "lobby" && <b>{p.score}</b>}</span>}
               {isJudge && <span className="pt-judge" style={{ fontSize }}>{s.named ? "Judge" : p.name}</span>}
               {!p.connected && named && <span className="pt-away">Away</span>}
             </div>
@@ -457,7 +471,7 @@ function TableAnswers({ v, l, act }: Pick<Shared, "v" | "l" | "act">) {
   let at = 0;
   return (
     <>
-      <div ref={card} className="pt-question flat" style={{ left: (-box.w / 2) * u, top: box.y * u, width: box.w * u, height: box.h * u, fontSize: size * u }}><div><Question text={q.text} pick={q.pick} answers={answers} /></div></div>
+      <div ref={card} className="pt-question flat" style={{ left: (-box.w / 2) * u, top: box.y * u, width: box.w * u, height: box.h * u, fontSize: size * u }}><div><Question text={q.text} pick={q.pick} answers={answers} size={size * u} width={box.w * u} /></div></div>
       {rows.flatMap((k, r) => Array.from({ length: k }, (_, c) => {
         const i = at++;
         const up = v.picked === i ? 18 : 0;
@@ -506,10 +520,11 @@ function Judging({ v, l, act, busy, judgeName }: Shared & { judgeName: string })
 
   if (l.shape === "wide") return <div className="pt-foot">{foot}</div>;
   const length = q.text.length + answers.join("").length;
+  const px = Math.max(13, (l.shape === "tall" ? 22 : 19) * l.u * (length <= 80 ? 1 : length <= 130 ? 0.84 : 0.7));
   const cardW = l.shape === "tall" ? (l.W - 48 - 20) / 3 : ((l.W - 56) * 0.66 - 40) / 5;
   return (
     <div className="pt-judging" style={{ top: (l.shape === "tall" ? 288 : 104) * l.u }}>
-      <div className="pt-question flat" style={{ fontSize: Math.max(13, (l.shape === "tall" ? 22 : 19) * l.u * (length <= 80 ? 1 : length <= 130 ? 0.84 : 0.7)) }}><div><Question text={q.text} pick={q.pick} answers={answers} /></div></div>
+      <div className="pt-question flat" style={{ fontSize: px }}><div><Question text={q.text} pick={q.pick} answers={answers} size={px} width={l.shape === "tall" ? l.W - 28 : l.W * 0.3} /></div></div>
       <div className="pt-grid" ref={grid}>
         {v.slots.map((s, i) => <Answer key={i} v={v} i={i} onTap={tap} reading={!judge && peek === i} style={{ rotate: `${TILT[i % TILT.length] * 0.7}deg`, width: cardW, height: cardW * 1.38, padding: l.shape === "tall" ? 10 : 7, fontSize: Math.max(9.5, fit(s?.join("  ") ?? "", 16 * l.u, l.shape === "tall" ? [[34, 1], [60, 0.86], [90, 0.76], [150, 0.64], [999, 0.55]] : [[24, 0.95], [45, 0.82], [75, 0.7], [999, 0.6]])) }} />)}
       </div>
