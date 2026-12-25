@@ -22,10 +22,10 @@ export function TasteGame({ state, status }: { state: PlayerState; status?: stri
   const host = !!v.you && v.you === v.hostId;
   useWakeLock(v.phase !== "lobby");
   useAnyOrientation();
-  const { W, H } = useScreen();
+  const { W, H, safe } = useScreen();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [dialog, setDialog] = useState<null | "players" | "cards">(null);
+  const [dialog, setDialog] = useState<null | "players" | "cards" | "settings">(null);
   const act: Act = async (p) => {
     setBusy(true);
     const r = await p;
@@ -36,7 +36,9 @@ export function TasteGame({ state, status }: { state: PlayerState; status?: stri
   useEffect(() => { if (error) { const t = setTimeout(() => setError(""), 5000); return () => clearTimeout(t); } }, [error]);
 
   const judging = v.phase === "judge";
-  const l = useMemo(() => layoutFor(W, H, judging), [W, H, judging]);
+  const l = useMemo(() => ({ ...layoutFor(W, H, judging), safe }), [W, H, safe, judging]);
+  // The host's lobby has the most buttons. On small screens the settings and the room buttons fold away.
+  const tight = host && v.phase === "lobby" && (l.shape === "tall" ? H < 650 : l.shape === "short" && W - 2 * safe < 650);
   const judge = v.players.find((p) => p.id === v.judge);
   const left = useCountdown(v.msLeft, v);
   const goneLeft = useCountdown(v.judgeGoneMs, v);
@@ -53,9 +55,9 @@ export function TasteGame({ state, status }: { state: PlayerState; status?: stri
     <div className={`pt ${l.shape} phase-${v.phase}`} style={{ "--u": `${l.u}px` } as CSSProperties}>
       <header className="pt-top">
         <span className="pt-brand">{TASTE_NAME}</span>
-        <span className={`pt-sub ${left !== null && left <= 10 ? "low" : ""}`}>{sub}</span>
+        {!tight && <span className={`pt-sub ${left !== null && left <= 10 ? "low" : ""}`}>{sub}</span>}
         <span className="grow" />
-        {v.phase === "lobby"
+        {v.phase === "lobby" && !tight
           ? <>
               {host && v.players.length > 1 && <button className="pt-btn quiet" onClick={() => setDialog("players")}>Players</button>}
               <button className="pt-btn quiet" onClick={() => leaveRoom(host)}>{host ? "Close room" : "Leave"}</button>
@@ -64,7 +66,7 @@ export function TasteGame({ state, status }: { state: PlayerState; status?: stri
       </header>
 
       <Table {...shared} />
-      {v.phase === "lobby" && <Lobby {...shared} openCards={() => setDialog("cards")} />}
+      {v.phase === "lobby" && <Lobby {...shared} tight={tight} open={setDialog} />}
       {v.phase === "choose" && <Choose key={v.round} {...shared} />}
       {judging && <Judging {...shared} judgeName={judge?.name ?? "The judge"} />}
       {(v.phase === "result" || v.phase === "over") && <Outcome {...shared} />}
@@ -75,20 +77,36 @@ export function TasteGame({ state, status }: { state: PlayerState; status?: stri
         {error && <p className="bad">{error}</p>}
       </div>
       {dialog === "players" && <Players {...shared} onClose={() => setDialog(null)} />}
+      {dialog === "settings" && (
+        <Dialog title="Game settings" onClose={() => setDialog(null)}>
+          <Settings {...shared} />
+        </Dialog>
+      )}
       {dialog === "cards" && <AboutCards onClose={() => setDialog(null)} />}
     </div>
   );
 }
 
-interface Shared { v: TasteView; l: Layout; host: boolean; act: Act; busy: boolean }
+interface Shared { v: TasteView; l: Layout & { safe: number }; host: boolean; act: Act; busy: boolean }
 
 // ---------------------------------------------------------------- helpers
+/** The screen's size, and how far a notch or rounded corner reaches in from the sides. */
+function readScreen() {
+  const probe = document.createElement("i");
+  probe.style.cssText = "position:fixed;visibility:hidden;padding:0 var(--safe-r) 0 var(--safe-l)";
+  document.body.append(probe);
+  const s = getComputedStyle(probe);
+  const safe = Math.max(parseFloat(s.paddingLeft) || 0, parseFloat(s.paddingRight) || 0);
+  probe.remove();
+  return { W: innerWidth, H: innerHeight, safe };
+}
 function useScreen() {
-  const [s, set] = useState(() => ({ W: innerWidth, H: innerHeight }));
+  const [s, set] = useState(readScreen);
   useEffect(() => {
-    const on = () => set({ W: innerWidth, H: innerHeight });
+    let later = 0;
+    const on = () => { set(readScreen()); clearTimeout(later); later = window.setTimeout(() => set(readScreen()), 300); }; // iPhones settle the notch's side a moment after turning
     addEventListener("resize", on);
-    return () => removeEventListener("resize", on);
+    return () => { removeEventListener("resize", on); clearTimeout(later); };
   }, []);
   return s;
 }
@@ -128,11 +146,14 @@ function ems(word: string) {
   pen.font = '600 100px Fredoka, "Trebuchet MS", system-ui, sans-serif';
   return pen.measureText(word).width / 100;
 }
-/** A card's words. One too long for the card is set smaller on its own, so it never splits. */
+/** A card's words. One too long for the card is set smaller on its own, so it never splits. Browsers measure and
+ *  draw text slightly differently, so a word that only just fits is held on one line too. */
 function Words({ text, size, width }: { text: string; size: number; width: number }) {
   return <>{text.split(/(\s+)/).map((word, i) => {
-    const widest = Math.max(...word.split(/(?<=-)/).map(ems)) * size; // a hyphen is a fine place to break
-    return widest > width ? <span key={i} style={{ fontSize: `${(width / widest) * 0.98}em` }}>{word}</span> : word;
+    const parts = word.split(/(?<=-)/); // a hyphen is a fine place to break
+    const widest = Math.max(...parts.map(ems)) * size;
+    if (widest < width * 0.85) return word;
+    return <span key={i} style={{ fontSize: `${Math.min(1, (width / widest) * 0.95)}em` }}>{parts.map((p, k) => <span key={k} className="pt-nowrap">{p}</span>)}</span>;
   })}</>;
 }
 /** Last resort for the longest texts: shrink until everything fits its box. */
@@ -284,22 +305,39 @@ function Table({ v, l, act }: Shared) {
 }
 
 // ---------------------------------------------------------------- lobby
-function Lobby({ v, l, host, act, busy, openCards }: Shared & { openCards: () => void }) {
+function Settings({ v, act }: Shared) {
+  const set = (settings: Extract<TasteHostAction, { type: "settings" }>["settings"]) => act(tasteHost({ type: "settings", settings }));
+  const { points, seconds } = v.settings;
+  return (
+    <>
+      <fieldset className="pt-choice"><legend>Points to win</legend>
+        {POINTS_CHOICES.map((p) => <button key={p} className={`pt-btn ${points === p ? "on" : "quiet"}`} aria-pressed={points === p} onClick={() => set({ points: p })}>{p}</button>)}
+      </fieldset>
+      <fieldset className="pt-choice"><legend>Time to answer</legend>
+        {TIME_CHOICES.map((s) => <button key={String(s)} className={`pt-btn ${seconds === s ? "on" : "quiet"}`} aria-pressed={seconds === s} onClick={() => set({ seconds: s })}>{s === null ? "No limit" : `${s} sec`}</button>)}
+      </fieldset>
+    </>
+  );
+}
+
+function Lobby({ tight, open, ...shared }: Shared & { tight: boolean; open: (d: "cards" | "settings") => void }) {
+  const { v, l, host, act, busy } = shared;
+  const openCards = () => open("cards");
   const [copied, setCopied] = useState(false);
   const link = `${location.origin}${import.meta.env.BASE_URL}?room=${v.code}&game=taste`;
   const copy = async () => {
     try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2000); }
     catch { window.prompt("Copy this link:", link); }
   };
-  const set = (settings: Extract<TasteHostAction, { type: "settings" }>["settings"]) => act(tasteHost({ type: "settings", settings }));
   const n = v.players.filter((p) => p.connected).length;
   const hostName = v.players.find((p) => p.id === v.hostId)?.name ?? "the host";
   const [w, h, top] = l.shape === "wide" ? [400, 236, 262] : l.shape === "tall" ? [270, 120, 246] : [250, 100, 84];
   const drop = l.table.cy - (l.shape === "wide" ? 392 : l.shape === "tall" ? 318 : 206) * l.u;
   const seconds = v.settings.seconds;
+  // (the +9: on the tiniest screens name tags stop shrinking, so the code moves down to clear them)
   return (
     <>
-      <div className="pt-stand lobby" style={{ left: l.table.cx - (w * l.u) / 2, width: w * l.u, top: top * l.u + drop }}>
+      <div className="pt-stand lobby" style={{ left: l.table.cx - (w * l.u) / 2, width: w * l.u, top: top * l.u + drop + (l.u < 0.5 ? 9 : 0) }}>
         <div className="pt-question pt-code" style={{ height: h * l.u, fontSize: h * 0.44 * l.u }}>
           <span>Room code</span>
           <strong className="code-big" aria-label={`Room code ${v.code.split("").join(" ")}`}>{v.code}</strong>
@@ -309,17 +347,14 @@ function Lobby({ v, l, host, act, busy, openCards }: Shared & { openCards: () =>
       <section className="pt-panel lobby">
         {host ? (
           <>
-            <fieldset className="pt-choice"><legend>Points to win</legend>
-              {POINTS_CHOICES.map((p) => <button key={p} className={`pt-btn ${v.settings.points === p ? "on" : "quiet"}`} aria-pressed={v.settings.points === p} onClick={() => set({ points: p })}>{p}</button>)}
-            </fieldset>
-            <fieldset className="pt-choice"><legend>Time to answer</legend>
-              {TIME_CHOICES.map((s) => <button key={String(s)} className={`pt-btn ${seconds === s ? "on" : "quiet"}`} aria-pressed={seconds === s} onClick={() => set({ seconds: s })}>{s === null ? "No limit" : `${s} sec`}</button>)}
-            </fieldset>
+            {tight
+              ? <button className="pt-btn quiet" onClick={() => open("settings")}>Settings: {v.settings.points} points, {seconds === null ? "no limit" : `${seconds} sec`}</button>
+              : <Settings {...shared} />}
             <div className="pt-start">
               <button className="pt-btn go big" disabled={n < MIN_SEATS || busy} onClick={() => act(tasteHost({ type: "start" }))}>
                 {n < MIN_SEATS ? `Waiting for ${MIN_SEATS - n} more` : `Start with ${n} players`}
               </button>
-              <p>Room for {MAX_SEATS} players. <button className="pt-link" onClick={openCards}>About the cards</button></p>
+              {!tight && <p>Room for {MAX_SEATS} players. <button className="pt-link" onClick={openCards}>About the cards</button></p>}
             </div>
           </>
         ) : (
@@ -379,14 +414,15 @@ function Choose({ v, l, act, busy }: Shared) {
 }
 
 /** Your cards, fanned out. Upright phones swipe through them. */
-function Hand({ l, hand, picked, pick, disabled, onPick }: { l: Layout; hand: HandCard[]; picked: number[]; pick: number; disabled: boolean; onPick: (id: number) => void }) {
+function Hand({ l, hand, picked, pick, disabled, onPick }: { l: Shared["l"]; hand: HandCard[]; picked: number[]; pick: number; disabled: boolean; onPick: (id: number) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState(0);
   const [swiped, setSwiped] = useState(false);
   const tall = l.shape === "tall";
   const n = hand.length;
   const [w, h, gap, font, up] = l.shape === "wide" ? [150, 216, 113, 17, 64] : tall ? [142, 200, 100, 18, 56] : [112, 160, 80, 13.5, 40];
-  const step = tall ? gap : Math.min(gap * (10 / Math.max(n, 7)) , 128);
+  // The fan stays clear of a notch at either side.
+  const step = tall ? gap : Math.min(gap * (10 / Math.max(n, 7)), 128, ((l.W - 2 * l.safe) / l.u - w) / Math.max(1, n - 1));
   const wide = tall ? ((n - 1) * step + w + 48) * l.u : l.W;
   const mid = tall ? scroll + l.W / 2 : l.W / 2;
   const base = (l.shape === "wide" ? 78 : tall ? 162 : 58) * l.u;
@@ -596,7 +632,7 @@ function Menu({ v, host, act, open }: Shared & { open: (d: "players" | "cards") 
       <button className="pt-btn quiet" aria-expanded={on} onClick={() => setOn(!on)}>Menu</button>
       {on && (
         <div className="pt-menu-list">
-          {item("Players and scores", () => open("players"))}
+          {item(v.phase === "lobby" ? "Players" : "Players and scores", () => open("players"))}
           {item("About the cards", () => open("cards"))}
           {host && (v.phase === "choose" || v.phase === "judge") && item("Skip this round", () => { if (window.confirm("Skip this round? Nobody gets a point and the answers go back to their owners.")) void act(tasteHost({ type: "skipRound" })); })}
           {item(host ? "Close room" : "Leave game", () => leaveRoom(host))}
