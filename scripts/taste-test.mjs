@@ -109,7 +109,7 @@ try {
     if (shots.has(`sizes-${what}`)) return;
     shots.add(`sizes-${what}`);
     const size = p.page.viewportSize();
-    for (const [width, height] of [[768, 1024], [1920, 1080], [1024, 600], [932, 430], [360, 640], ...(what === "lobby" ? [[320, 568], [375, 553], [568, 320], [387, 320], [360, 374]] : [])]) {
+    for (const [width, height] of [[768, 1024], [1920, 1080], [1024, 600], [932, 430], [360, 640], ...(what === "lobby" ? [[320, 568], [320, 658], [359, 740], [360, 740], [375, 553], [568, 320], [387, 320], [360, 374]] : [])]) {
       await p.page.setViewportSize({ width, height });
       await p.page.waitForTimeout(700);
       await p.page.screenshot({ path: `${OUT}size-${what}-${width}x${height}.png` });

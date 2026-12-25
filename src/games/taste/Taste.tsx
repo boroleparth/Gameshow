@@ -38,7 +38,7 @@ export function TasteGame({ state, status }: { state: PlayerState; status?: stri
   const judging = v.phase === "judge";
   const l = useMemo(() => ({ ...layoutFor(W, H, judging), safe }), [W, H, safe, judging]);
   // The host's lobby has the most buttons. On small screens the settings and the room buttons fold away.
-  const tight = host && v.phase === "lobby" && (l.shape === "tall" ? H < 650 : l.shape === "short" && W - 2 * safe < 650);
+  const tight = host && v.phase === "lobby" && (l.shape === "tall" ? H < 650 || W < 360 : l.shape === "short" && W - 2 * safe < 650);
   const judge = v.players.find((p) => p.id === v.judge);
   const left = useCountdown(v.msLeft, v);
   const goneLeft = useCountdown(v.judgeGoneMs, v);
@@ -252,7 +252,7 @@ function Table({ v, l, act }: Shared) {
     const x = won ? Math.min(l.W - w * 0.62, Math.max(w * 0.62, s.x)) : s.x; // room for their arms
     // A name tag stops short of the screen edge and of the tags level with it; a short name leaves its spare room to
     // the next one. Long names are cut; the score never is.
-    let room = Math.min(2 * Math.min(x, l.W - x) - 6, around.length > 8 ? Math.max(52, w * 1.3) : l.W);
+    let room = Math.min(2 * Math.min(x, l.W - x) - 6, around.length > 8 ? Math.max(won ? 80 : 52, w * 1.3) : l.W);
     for (const j of [i - 1, i + 1]) {
       if (!seats[j]?.named || Math.abs(seats[j].y - s.y) >= tagFont(w) * 1.3 + 8) continue;
       const gap = Math.abs(seats[j].x - s.x) - 3;
