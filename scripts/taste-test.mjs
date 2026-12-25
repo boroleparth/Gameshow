@@ -75,7 +75,8 @@ try {
       const hit = (a, b) => a && b && a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2;
       if (hit(box(".pt-act > *"), box(".pt-stand"))) out.push("the action covers the question");
       if (hit(box(".pt-panel h1"), box(".pt-stand"))) out.push("the panel covers the question");
-      if (hit(box(".pt-choice"), box(".pt-stand"))) out.push("the settings cover the room code");
+      for (const c of document.querySelectorAll(".pt-panel.lobby > *")) for (const s of document.querySelectorAll(".pt-stand.lobby > *")) if (hit(c.getBoundingClientRect(), s.getBoundingClientRect())) out.push("the settings cover the room code or its link");
+      for (const c of document.querySelectorAll(".pt-top > *")) if (hit(c.getBoundingClientRect(), box(".pt-stand.lobby"))) out.push("the top bar covers the room code");
       if (hit(box(".pt-you"), box(".pt-stand"))) out.push("your score covers the question");
       for (const t of document.querySelectorAll(".pt-tags .pt-name")) for (const q of document.querySelectorAll(".pt-stand, .pt-question.flat, .pt-grid .pt-card")) if (hit(t.getBoundingClientRect(), q.getBoundingClientRect())) out.push(`${t.textContent}'s tag is covered`);
       const tags = [...document.querySelectorAll(".pt-tags .pt-name")].map((e) => ({ e, r: e.getBoundingClientRect(), s: e.querySelector("b")?.getBoundingClientRect() }));
@@ -108,10 +109,10 @@ try {
     if (shots.has(`sizes-${what}`)) return;
     shots.add(`sizes-${what}`);
     const size = p.page.viewportSize();
-    for (const [width, height] of [[768, 1024], [1920, 1080], [1024, 600], [932, 430], [360, 640]]) {
+    for (const [width, height] of [[768, 1024], [1920, 1080], [1024, 600], [932, 430], [360, 640], ...(what === "lobby" ? [[320, 568], [320, 658], [359, 740], [360, 740], [375, 553], [568, 320], [387, 320], [360, 374]] : [])]) {
       await p.page.setViewportSize({ width, height });
       await p.page.waitForTimeout(700);
-      await p.page.screenshot({ path: `${OUT}size-${what}-${width}.png` });
+      await p.page.screenshot({ path: `${OUT}size-${what}-${width}x${height}.png` });
       await fits({ ...p, who: `${width}x${height}` }, what);
     }
     await p.page.setViewportSize(size);
@@ -178,6 +179,22 @@ try {
   const big = players.slice(0, 1 + SCREENS.length);
   for (const p of big) await shoot(p, "1-lobby");
   await resized(host, "lobby");
+  {
+    // the smallest phones keep the settings behind a button
+    const size = host.page.viewportSize();
+    await host.page.setViewportSize({ width: 387, height: 320 });
+    await host.page.getByRole("button", { name: "Settings: 5 points, no limit" }).click();
+    await host.page.getByRole("dialog").getByRole("button", { name: "7", exact: true }).click();
+    await players[1].page.getByText("First to 7 points wins").waitFor({ timeout: 5000 });
+    await host.page.getByRole("dialog").getByRole("button", { name: "5", exact: true }).click();
+    await host.page.screenshot({ path: `${OUT}1-lobby-settings-small.png` });
+    await host.page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    await players[1].page.getByText("First to 5 points wins").waitFor({ timeout: 5000 });
+    await host.page.getByRole("button", { name: "Menu" }).click();
+    check(await host.page.getByRole("button", { name: "Close room" }).isVisible() && await host.page.getByRole("button", { name: "Players", exact: true }).isVisible(), "a small phone's host can change settings and reach the room buttons");
+    await host.page.keyboard.press("Escape");
+    await host.page.setViewportSize(size);
+  }
   await host.page.getByRole("button", { name: `Start with ${N - 1} players` }).click();
   for (const p of players) await p.page.waitForSelector(".phase-choose", { timeout: 10000 });
   check(true, "the game starts on every screen");
@@ -231,6 +248,18 @@ try {
       }
       if (big.includes(p)) await shoot(p, "2-pick");
       if (p === host) await resized(host, "pick");
+      if (p.who === "sideways" && !shots.has("notch")) {
+        shots.add("notch");
+        const notch = await p.page.addStyleTag({ content: ":root { --safe-l: 59px !important; --safe-r: 59px !important; }" });
+        await p.page.evaluate(() => dispatchEvent(new Event("resize")));
+        await p.page.waitForTimeout(700);
+        await p.page.screenshot({ path: `${OUT}2-pick-notch.png` });
+        const beside = await p.page.evaluate(() => [...document.querySelectorAll(".pt-card.hand > span")].map((e) => e.getBoundingClientRect()).filter((r) => r.left < 59 || r.right > innerWidth - 59).length);
+        check(!beside, "a sideways phone's cards keep their text clear of a notch");
+        await fits({ ...p, who: "notched phone" }, "pick");
+        await notch.evaluate((e) => e.remove());
+        await p.page.evaluate(() => dispatchEvent(new Event("resize")));
+      }
       if (rounds === 2 && !reloaded && p !== host) {
         reloaded = true;
         const before = await cards.allTextContents();

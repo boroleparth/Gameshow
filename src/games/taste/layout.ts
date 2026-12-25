@@ -45,11 +45,12 @@ export function layoutFor(W: number, H: number, judging: boolean): Layout {
     };
   }
   const u = Math.min(W / 844, H / 390);
+  const spare = H - 390 * u; // nearly square screens: clear the top bar, which does not shrink
   return {
     shape, u, W, H,
     table: judging
       ? { d: 2600 * u, cx: W / 2, cy: 768 * u, tilt: 30, persp: 1000 * u } // a gentle curve, so the people clear the answers
-      : { d: 680 * u, cx: W / 2, cy: 206 * u, tilt: 60, persp: 900 * u },
+      : { d: 680 * u, cx: W / 2, cy: 206 * u + spare * 0.25, tilt: 60, persp: 900 * u },
   };
 }
 
