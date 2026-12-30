@@ -198,11 +198,14 @@ export type Request =
   | { type: "taste"; move: TasteMove }            // Poor Taste: play an answer, or judge
   | { type: "tasteHost"; action: TasteHostAction }; // Poor Taste: the host's buttons
 
-export type ToHost = { t: "req"; id: number; req: Request };
+export type ToHost =
+  | { t: "req"; id: number; req: Request }
+  | { t: "sync"; rev: number }; // "still here, and this is the last state I saw" (see sync.ts)
 
 export type ToPhone =
   | { t: "res"; id: number; res: Ack<Record<string, unknown>> }
-  | { t: "state"; state: PlayerState }
+  | { t: "state"; state: PlayerState; rev?: number }
+  | { t: "sync" }
   | { t: "ended"; reason: string }
   | { t: "kicked"; reason: string };
 

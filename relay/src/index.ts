@@ -21,7 +21,8 @@ export interface Env {
 }
 
 const MAX_PHONES = 30;          // a room holds 20 players; leave room for reconnects
-const MAX_FRAME = 16 * 1024;    // game messages are tiny
+const MAX_FRAME = 16 * 1024;         // what a phone sends is tiny
+const MAX_HOST_FRAME = 512 * 1024;  // a big room's end-of-game history is not
 const IDLE_MS = 2 * 60 * 60 * 1000; // forget a room 2 hours after its last activity
 
 // Close codes phones and the laptop understand.
@@ -48,6 +49,12 @@ export default {
 interface Attachment { role: "host" | "phone"; link?: string }
 
 export class RoomRelay extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    // The laptop pings to find out if its connection has quietly died. Answered without waking the room.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const role = url.pathname.endsWith("/host") ? "host" : "phone";
@@ -77,7 +84,7 @@ export class RoomRelay extends DurableObject<Env> {
         server.close(CLOSE.NO_HOST, "No room with that code");
         return new Response(null, { status: 101, webSocket: client });
       }
-      if (this.ctx.getWebSockets("phone").length >= MAX_PHONES) {
+      if (this.ctx.getWebSockets("phone").filter((ws) => ws.readyState === WebSocket.OPEN).length >= MAX_PHONES) {
         this.ctx.acceptWebSocket(server, ["rejected"]);
         server.close(CLOSE.FULL, "Room is full");
         return new Response(null, { status: 101, webSocket: client });
@@ -93,7 +100,8 @@ export class RoomRelay extends DurableObject<Env> {
   }
 
   private host(): WebSocket | null {
-    return this.ctx.getWebSockets("host")[0] ?? null;
+    // A dropped laptop's old socket lingers after we close it: never pick that one.
+    return this.ctx.getWebSockets("host").find((ws) => ws.readyState === WebSocket.OPEN) ?? null;
   }
 
   private phone(link: string): WebSocket | null {
@@ -105,9 +113,11 @@ export class RoomRelay extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
-    if (typeof raw !== "string" || raw.length > MAX_FRAME) return;
+    if (typeof raw !== "string" || raw.length > MAX_HOST_FRAME) return;
     const at = ws.deserializeAttachment() as Attachment | null;
     if (!at) return;
+    if (at.role === "phone" && raw.length > MAX_FRAME) return;
+    if (at.role === "host" && ws !== this.host()) return;
     if (at.role === "phone") {
       this.host()?.send(JSON.stringify({ k: "msg", link: at.link, data: raw }));
       return;
@@ -126,7 +136,7 @@ export class RoomRelay extends DurableObject<Env> {
     const at = ws.deserializeAttachment() as Attachment | null;
     if (at?.role === "phone") {
       this.host()?.send(JSON.stringify({ k: "close", link: at.link }));
-    } else if (at?.role === "host" && code !== CLOSE.REPLACED) {
+    } else if (at?.role === "host" && code !== CLOSE.REPLACED && !this.host()) {
       // Laptop gone (closed, reloading, asleep): phones retry until it's back.
       for (const p of this.ctx.getWebSockets("phone")) p.close(CLOSE.HOST_LEFT, "Host left");
     }
