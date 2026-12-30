@@ -9,7 +9,7 @@ type Mode = "home" | "host" | "phone" | "local";
 export const useMode = create<{ mode: Mode }>(() => ({
   // A laptop with a room still saved only jumps back into it mid-game; otherwise it
   // starts at the game picker, which offers the room back.
-  mode: shouldAutoResume() ? "host" : hasLocalGame() ? "local" : hasSavedRoom() ? "home" : loadSeat() ? "phone" : "home",
+  mode: shouldAutoResume() ? "host" : hasSavedRoom() ? (hasLocalGame() ? "local" : "home") : loadSeat() ? "phone" : hasLocalGame() ? "local" : "home",
 }));
 
 export const setMode = (mode: Mode) => useMode.setState({ mode });

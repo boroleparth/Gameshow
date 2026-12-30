@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { HostAction, HostView, MyResult, PlayerState, PlayerView, TableView, Voting } from "../../../shared/types";
 import { MIN_PLAYERS } from "../../../shared/types";
 import { lock as sendLock, vote as sendVote, leave } from "../../net/phone";
-import { closeRoom, hostAction } from "../../net/host";
+import { closeRoom, roomAction } from "../../net/host";
 import { setMode } from "../../mode";
 import { loadAnswer, saveAnswer } from "../../session";
 import { useWakeLock } from "../../device";
@@ -71,12 +71,12 @@ function hostButtons(h: HostView): Btn[] {
 
 function useRun() {
   const [error, setError] = useState("");
-  const run = (b: Btn) => {
+  const run = async (b: Btn) => {
     if (b.disabled) return;
     if (b.confirm && !window.confirm(b.confirm)) return;
     unlockAudio();
     if (typeof b.action === "function") return b.action();
-    const r = hostAction(b.action);
+    const r = await roomAction(b.action);
     setError(r.ok ? "" : r.error);
   };
   return { run, error };

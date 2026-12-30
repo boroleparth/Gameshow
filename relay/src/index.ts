@@ -1,7 +1,13 @@
-// Off Script relay: a Cloudflare Worker with one Durable Object per room code.
+// Gameshow's relay: a Cloudflare Worker with one Durable Object per room code.
 //
-// The host laptop and every phone each hold one WebSocket to the room's
-// object, which only passes messages between them. The game itself (rules,
+// Online rooms run right here: the object holds the game (shared/online.ts),
+// saves it after every move, and sends each player their own view.
+//
+//   wss://<relay>/room/ABCD/new?game=glint      open an online room, as its first player
+//
+// "One TV" rooms run on the laptop showing the TV screen, and the object only
+// passes messages. The host laptop and every phone each hold one WebSocket to the room's
+// object. The game itself (rules,
 // questions, who the imposter is) stays on the laptop. Each phone's messages
 // go only to the laptop, and the laptop's replies to a phone go only to that
 // phone.
@@ -14,6 +20,7 @@
 // Phone <-> relay frames:   the game's own messages, unchanged.
 
 import { DurableObject } from "cloudflare:workers";
+import { ONLINE_GAMES, OnlineRoom, type OnlineGameId, type SavedOnline } from "../../shared/online";
 
 export interface Env {
   ROOMS: DurableObjectNamespace<RoomRelay>;
@@ -33,7 +40,7 @@ export default {
     const url = new URL(req.url);
     if (url.pathname === "/" || url.pathname === "/healthz") return new Response("Off Script relay OK\n");
 
-    const m = url.pathname.match(/^\/room\/([A-Z]{4})\/(host|phone)$/);
+    const m = url.pathname.match(/^\/room\/([A-Z]{4})\/(host|phone|new)$/);
     if (!m) return new Response("Not found", { status: 404 });
     if (req.headers.get("Upgrade") !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
 
@@ -46,25 +53,80 @@ export default {
   },
 };
 
-interface Attachment { role: "host" | "phone"; link?: string }
+interface Attachment { role: "host" | "phone"; link?: string; seat?: string | null }
 
 export class RoomRelay extends DurableObject<Env> {
+  private online: OnlineRoom | null = null;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     // The laptop pings to find out if its connection has quietly died. Answered without waking the room.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+    // Cloudflare may restart this object at any time: pick the game up where it was.
+    ctx.blockConcurrencyWhile(async () => {
+      const saved = await ctx.storage.get<SavedOnline>("online");
+      if (!saved) return;
+      this.online = this.run(saved.room.code, saved.game, saved);
+      for (const ws of ctx.getWebSockets("phone")) {
+        const at = ws.deserializeAttachment() as Attachment | null;
+        if (at?.link && ws.readyState === WebSocket.OPEN) this.online.open(this.link(ws, at.link), at.seat ?? null);
+      }
+      this.online.resync();
+    });
   }
+
+  // ---------------------------------------------------------------- online rooms
+  private run(code: string, game: OnlineGameId, saved?: SavedOnline) {
+    return new OnlineRoom(code, game, (s) => void this.ctx.storage.put("online", s), saved);
+  }
+
+  private link(ws: WebSocket, id: string) {
+    return {
+      id,
+      send: (m: unknown) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); },
+      close: () => { try { ws.close(1000, "Closed by host"); } catch { /* already closed */ } },
+    };
+  }
+
+  /** Note on each socket whose it is, so a restart can seat everyone again. */
+  private noteSeats() {
+    for (const ws of this.ctx.getWebSockets("phone")) {
+      const at = ws.deserializeAttachment() as Attachment | null;
+      if (!at?.link) continue;
+      const seat = this.online!.seatOf(at.link);
+      if ((at.seat ?? null) !== seat) ws.serializeAttachment({ ...at, seat } satisfies Attachment);
+    }
+  }
+
+  private async endOnline() {
+    this.online = null;
+    await this.ctx.storage.deleteAll();
+  }
+
+  // ---------------------------------------------------------------- connections
 
   async fetch(req: Request): Promise<Response> {
     const url = new URL(req.url);
-    const role = url.pathname.endsWith("/host") ? "host" : "phone";
+    const [, , code, what] = url.pathname.split("/");
+    const role = what === "host" ? "host" : "phone";
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
+
+    if (what === "new") {
+      const game = url.searchParams.get("game") as OnlineGameId;
+      if (!ONLINE_GAMES.includes(game)) return new Response("No such game", { status: 400 });
+      if (this.online || this.host() || (await this.ctx.storage.get("hostKey"))) {
+        this.ctx.acceptWebSocket(server, ["rejected"]);
+        server.close(CLOSE.TAKEN, "Room code taken");
+        return new Response(null, { status: 101, webSocket: client });
+      }
+      this.online = this.run(code, game);
+    }
 
     if (role === "host") {
       const key = url.searchParams.get("key") ?? "";
       const known = await this.ctx.storage.get<string>("hostKey");
-      if (!key || key.length < 16 || (known && known !== key)) {
+      if (!key || key.length < 16 || (known && known !== key) || this.online) {
         // Another laptop owns this code: the new laptop picks a different one.
         this.ctx.acceptWebSocket(server, ["rejected"]);
         server.close(CLOSE.TAKEN, "Room code taken");
@@ -79,7 +141,7 @@ export class RoomRelay extends DurableObject<Env> {
       for (const ws of this.ctx.getWebSockets("phone")) ws.close(CLOSE.HOST_LEFT, "Host reconnected");
     } else {
       const host = this.host();
-      if (!host) {
+      if (!host && !this.online) {
         this.ctx.acceptWebSocket(server, ["rejected"]);
         server.close(CLOSE.NO_HOST, "No room with that code");
         return new Response(null, { status: 101, webSocket: client });
@@ -92,8 +154,9 @@ export class RoomRelay extends DurableObject<Env> {
       const link = crypto.randomUUID();
       this.ctx.acceptWebSocket(server, ["phone", link]);
       server.serializeAttachment({ role: "phone", link } satisfies Attachment);
-      host.send(JSON.stringify({ k: "open", link }));
-      server.send(JSON.stringify({ t: "hello" })); // tells the phone it reached a live room
+      if (this.online) this.online.open(this.link(server, link));
+      else host!.send(JSON.stringify({ k: "open", link }));
+      server.send(JSON.stringify({ t: "hello", ...(this.online ? { server: true } : {}) })); // tells the phone it reached a live room
     }
     await this.touch();
     return new Response(null, { status: 101, webSocket: client });
@@ -118,6 +181,13 @@ export class RoomRelay extends DurableObject<Env> {
     if (!at) return;
     if (at.role === "phone" && raw.length > MAX_FRAME) return;
     if (at.role === "host" && ws !== this.host()) return;
+    if (at.role === "phone" && this.online) {
+      let m: unknown;
+      try { m = JSON.parse(raw); } catch { return; }
+      this.online.message(at.link!, m);
+      if (this.online.closed) return this.endOnline();
+      return this.noteSeats();
+    }
     if (at.role === "phone") {
       this.host()?.send(JSON.stringify({ k: "msg", link: at.link, data: raw }));
       return;
@@ -134,7 +204,10 @@ export class RoomRelay extends DurableObject<Env> {
 
   async webSocketClose(ws: WebSocket, code: number) {
     const at = ws.deserializeAttachment() as Attachment | null;
-    if (at?.role === "phone") {
+    if (at?.role === "phone" && this.online) {
+      this.online.closedLink(at.link!);
+      this.noteSeats();
+    } else if (at?.role === "phone") {
       this.host()?.send(JSON.stringify({ k: "close", link: at.link }));
     } else if (at?.role === "host" && code !== CLOSE.REPLACED && !this.host()) {
       // Laptop gone (closed, reloading, asleep): phones retry until it's back.
@@ -151,6 +224,6 @@ export class RoomRelay extends DurableObject<Env> {
   /** Nobody has used the room for 2 hours: forget it so the code can be reused. */
   async alarm() {
     if (this.ctx.getWebSockets("host").length || this.ctx.getWebSockets("phone").length) return this.touch();
-    await this.ctx.storage.deleteAll();
+    await this.endOnline();
   }
 }

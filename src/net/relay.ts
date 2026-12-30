@@ -116,6 +116,8 @@ export class RelayHost {
 
 // ---------------------------------------------------------------- phone side
 export interface PhoneLink {
+  /** The relay runs this room itself: no other player's device is needed. */
+  readonly server?: boolean;
   readonly open: boolean;
   send(m: unknown): void;
   close(): void;
@@ -123,15 +125,17 @@ export interface PhoneLink {
   onClose(cb: () => void): void;
 }
 
-/** Opens a phone's connection to a room. Rejects with "broker", "no-room" or "full". */
-export function dialRelay(code: string): Promise<PhoneLink> {
+/** Opens a player's connection to a room, or, with create, to a new one. Rejects with "broker", "no-room", "full" or "taken". */
+export function dialRelay(code: string, create?: string): Promise<PhoneLink> {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(`${RELAY}/room/${code}/phone`);
+    const ws = new WebSocket(`${RELAY}/room/${code}/${create ? `new?game=${create}` : "phone"}`);
     let ready = false;
+    let server = false;
     let dataCb: (d: unknown) => void = () => {};
     let closeCb: () => void = () => {};
     const timer = setTimeout(() => { if (!ready) { ws.close(); reject(new Error("broker")); } }, 10000);
     const link: PhoneLink = {
+      get server() { return server; },
       get open() { return ws.readyState === WebSocket.OPEN && ready; },
       send: (m) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); },
       close: () => ws.close(1000),
@@ -139,10 +143,10 @@ export function dialRelay(code: string): Promise<PhoneLink> {
       onClose: (cb) => { closeCb = cb; },
     };
     ws.onmessage = (ev) => {
-      let m: { t?: string };
+      let m: { t?: string; server?: boolean };
       try { m = JSON.parse(String(ev.data)); } catch { return; }
       if (!ready) {
-        if (m?.t === "hello") { ready = true; clearTimeout(timer); resolve(link); }
+        if (m?.t === "hello") { ready = true; server = !!m.server; clearTimeout(timer); resolve(link); }
         return;
       }
       dataCb(m);
@@ -150,7 +154,7 @@ export function dialRelay(code: string): Promise<PhoneLink> {
     ws.onclose = (ev) => {
       clearTimeout(timer);
       if (!ready) {
-        reject(new Error(ev.code === CLOSE_NO_HOST ? "no-room" : ev.code === CLOSE_FULL ? "full" : "broker"));
+        reject(new Error(ev.code === CLOSE_NO_HOST ? "no-room" : ev.code === CLOSE_FULL ? "full" : ev.code === CLOSE_TAKEN ? "taken" : "broker"));
         return;
       }
       ready = false;

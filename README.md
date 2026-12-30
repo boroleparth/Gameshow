@@ -8,7 +8,7 @@ Games live in `src/games/`: the picker lists them from `src/games/registry.ts`, 
 
 ## Online play
 
-The person who makes the room plays too, with the host buttons (Start, Reveal, Show imposter, Next round) in the top bar of their screen. Every screen is split in two: the left side is the same for everyone (who has answered, the real question and everyone's answers at Reveal, the imposter and every vote), and the right side is private (your question, your answer, your vote, your points). Answers travel to the host when you lock in, and are shown to everyone only at Reveal. Everyone connects through the relay (`relay/`), which works on any network.
+The person who makes the room plays too, with the host buttons (Start, Reveal, Show imposter, Next round) in the top bar of their screen. Every screen is split in two: the left side is the same for everyone (who has answered, the real question and everyone's answers at Reveal, the imposter and every vote), and the right side is private (your question, your answer, your vote, your points). Answers are sent when you lock in, and are shown to everyone only at Reveal. Online rooms run on the relay (`relay/`), not on the host's device, so the game carries on if the host drops out. `npm run test:drops` breaks connections mid-game and checks everyone recovers.
 
 Tests: `npm run test:online` plays a full online game in real browsers (host plus 4 phones, with reloads), and `npm run test:online:relay` does the same through a local copy of the relay.
 

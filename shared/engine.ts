@@ -28,7 +28,12 @@ export class HostEngine {
   view(): HostView { return this.room.hostView(this.bank.length); }
 
   // ---------------------------------------------------------------- links
-  open(link: Link) { this.links.set(link.id, { link, playerId: null }); }
+  open(link: Link, playerId: string | null = null) {
+    this.links.set(link.id, { link, playerId });
+    if (playerId) this.refreshConnected();
+  }
+
+  seatOf(linkId: string) { return this.links.get(linkId)?.playerId ?? null; }
 
   closed(linkId: string) {
     const b = this.links.get(linkId);
@@ -69,6 +74,11 @@ export class HostEngine {
           this.room.vote(b.playerId, String(r.roundId), String(r.target));
           reply({ ok: true });
           break;
+        case "host": {
+          if (!b.playerId || b.playerId !== this.room.hostId) throw new GameError("Only the host can do that.");
+          const res = this.action(r.action); // sends everyone the new state itself
+          return reply(res);
+        }
         case "leave":
           if (b.playerId) { try { this.room.kick(b.playerId); } catch { /* gone */ } }
           b.playerId = null;
@@ -159,7 +169,7 @@ export class HostEngine {
     for (const b of this.links.values()) {
       if (!b.playerId) continue;
       const me = this.room.playerView(b.playerId);
-      if (me) b.link.send({ t: "state", state: { code: this.room.code, playerId: b.playerId, sound, me, v: this.appVersion, ...(table ? { table } : {}) } });
+      if (me) b.link.send({ t: "state", state: { code: this.room.code, playerId: b.playerId, sound, me, v: this.appVersion, ...(table ? { table } : {}), ...(table && b.playerId === this.room.hostId ? { host: this.view() } : {}) } });
     }
     this.onChange(this.view(), this.room.snapshot());
   }

@@ -12,7 +12,12 @@ export class GlintEngine {
 
   constructor(public room: GlintRoom, private onChange: (snapshot: GlintSnapshot) => void, private appVersion?: string) {}
 
-  open(link: Link) { this.links.set(link.id, { link, playerId: null }); }
+  open(link: Link, playerId: string | null = null) {
+    this.links.set(link.id, { link, playerId });
+    if (playerId) this.refreshConnected();
+  }
+
+  seatOf(linkId: string) { return this.links.get(linkId)?.playerId ?? null; }
 
   closed(linkId: string) {
     const b = this.links.get(linkId);

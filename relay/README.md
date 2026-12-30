@@ -1,8 +1,11 @@
 # Relay
 
-The live game connects phones straight to the host laptop. If that ever becomes unreliable (for example phones on the same Wi-Fi as the laptop, or on mobile data, can't join), this relay is the fix: a small Cloudflare Worker that every phone and the laptop connect to, which passes messages between them. The game itself stays on the laptop.
+A small Cloudflare Worker that every device connects to. The live site uses it for every room.
 
-It is **not deployed and not used**. The app only uses it when it is built with `VITE_RELAY_URL` set; without that, nothing changes.
+- **Online rooms run here.** The Worker holds the game (`shared/online.ts`), saves it after every move and sends each player their own view, so the game carries on whoever's device locks or drops out. If the host is away for 45 seconds, another player gets the host's buttons until the host is back.
+- **"One TV" rooms run on the laptop** showing the TV screen. The Worker only passes messages between it and the phones.
+
+A build without `VITE_RELAY_URL` doesn't use the relay: the host's browser runs every room and phones connect straight to it.
 
 ## Status
 

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { MAX_NAME, type PlayMode } from "../../shared/types";
-import { join, peek, setMessage, usePhone } from "../net/phone";
-import { forgetSavedRoom, savedRoomInfo, startHost, type HostedGame } from "../net/host";
+import { createRoom, join, peek, setMessage, usePhone } from "../net/phone";
+import { relayEnabled } from "../net/relay";
+import { forgetSavedRoom, roomAction, savedRoomInfo, savedSettings, startHost, type HostedGame } from "../net/host";
 import { setMode } from "../mode";
 import { goFullscreenLandscape, useAnyOrientation } from "../device";
 import { unlockAudio } from "../sound";
@@ -133,11 +134,26 @@ function SavedRoom() {
 
 function HostName({ g, onBack }: { g: GameInfo; onBack: () => void }) {
   const [name, setName] = useState(() => localStorage.getItem("offscript.hostName") ?? "");
-  const open = (e: React.FormEvent) => {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const open = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || busy) return;
     unlockAudio();
     if (!g.upright) goFullscreenLandscape();
+    if (relayEnabled) {
+      // The relay runs the room, so this device can lock or leave without stopping the game.
+      localStorage.setItem("offscript.hostName", name.trim());
+      forgetSavedRoom();
+      setBusy(true);
+      setError("");
+      const r = await createRoom(g.id, name.trim());
+      setBusy(false);
+      if (!r.ok) return setError(r.error);
+      const settings = g.id === "offscript" && savedSettings();
+      if (settings) void roomAction({ type: "settings", settings });
+      return setMode("phone");
+    }
     startHost(false, { mode: "online", hostName: name.trim(), game: g.id as HostedGame });
     setMode("host");
   };
@@ -154,7 +170,8 @@ function HostName({ g, onBack }: { g: GameInfo; onBack: () => void }) {
           <label className="field"><span className="tag">Your name</span>
             <input className="input-light" value={name} onChange={(e) => setName(e.target.value)} maxLength={MAX_NAME * 2} autoComplete="nickname" autoFocus />
           </label>
-          <button className="btn primary" disabled={!name.trim()}>Open the room</button>
+          <button className="btn primary" disabled={busy || !name.trim()}>{busy ? "Opening…" : "Open the room"}</button>
+          {error && <p className="error" role="alert">{error}</p>}
         </section>
       </form>
     </main>

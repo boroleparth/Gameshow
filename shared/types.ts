@@ -161,6 +161,7 @@ export interface PlayerState {
   me: PlayerView;
   v?: string; // the laptop's app version: phones on an older one update themselves
   table?: TableView; // online rooms only: the shared screen everyone sees
+  host?: HostView;   // Off Script online: what the host's buttons need, sent to the host only
   glint?: GlintView; // Glint rooms: the whole table as this player may see it
   taste?: TasteView; // Poor Taste rooms: the table, with only this player's own hand
 }
@@ -193,6 +194,8 @@ export type Request =
   | { type: "lock"; roundId: string; answer?: string } // online rooms send the answer, shown to everyone at Reveal
   | { type: "vote"; roundId: string; target: string }
   | { type: "leave" }
+  | { type: "close" }                             // the host closes a room the relay runs
+  | { type: "host"; action: HostAction }          // Off Script online: the host's buttons
   | { type: "glint"; move: Move }                 // Glint: a move by the player whose turn it is
   | { type: "glintHost"; action: GlintHostAction } // Glint: the host's buttons
   | { type: "taste"; move: TasteMove }            // Poor Taste: play an answer, or judge
