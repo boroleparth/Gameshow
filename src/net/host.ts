@@ -5,6 +5,7 @@ import type { HostAction, HostView, PlayMode, QuestionBank, Settings } from "../
 import { peerIdFor } from "../../shared/types";
 import { Room, makeCode, newId, type RoomSnapshot } from "../../shared/room";
 import { HostEngine } from "../../shared/engine";
+import { HostSync } from "../../shared/sync";
 import bankJson from "../../shared/questions.json";
 import { newPeer, type Peer } from "./peer";
 import { RelayHost, relayEnabled } from "./relay";
@@ -41,6 +42,10 @@ const gameOf = (s: { game?: string } | null): HostedGame => (s?.game === "glint"
 let peer: Peer | null = null;
 let relay: RelayHost | null = null;
 let linkSeq = 0;
+let sync: HostSync | null = null;
+/** One per engine: re-registering keeps the links it already knows. */
+const syncFor = (e: AnyEngine) => (sync = sync?.engine === e ? sync : new HostSync(e));
+setInterval(() => sync?.sweep(), 10_000);
 
 const ROOM_AT_KEY = "offscript.hostRoomAt";
 const RESUME_FOR = 3 * 60 * 60 * 1000;
@@ -157,11 +162,12 @@ function freshEngine(e: AnyEngine): AnyEngine {
 /** Attach the room to the relay (Cloudflare). */
 function registerRelay(restoring: boolean) {
   const e = engine!;
+  const s = syncFor(e);
   relay?.stop();
   relay = new RelayHost(e.room.code, hostKey(), {
-    open: (link) => engine === e && e.open(link),
-    message: (id, data) => engine === e && e.message(id, data),
-    closed: (id) => engine === e && e.closed(id),
+    open: (link) => engine === e && s.open(link),
+    message: (id, data) => engine === e && s.message(id, data),
+    closed: (id) => engine === e && s.closed(id),
     status: (s) => useHost.setState({ status: s, error: s === "offline" ? "Can't reach the game relay. Check the laptop's internet." : null }),
     taken: () => {
       if (engine !== e) return;
@@ -182,12 +188,13 @@ function registerRelay(restoring: boolean) {
 
 function register(restoring: boolean, attempt: number) {
   const e = engine!;
+  const s = syncFor(e);
   peer?.destroy();
   const p = newPeer(peerIdFor(e.room.code));
   peer = p;
 
   p.on("open", () => useHost.setState({ status: "ready", error: null }));
-  p.on("connection", (conn) => wire(conn));
+  p.on("connection", (conn) => (engine === e ? wire(conn, s) : conn.close()));
   p.on("disconnected", () => {
     if (p.destroyed || peer !== p) return;
     useHost.setState({ status: "reconnecting" });
@@ -216,17 +223,15 @@ function register(restoring: boolean, attempt: number) {
   });
 }
 
-function wire(conn: DataConnection) {
-  const e = engine;
-  if (!e) return conn.close();
+function wire(conn: DataConnection, s: HostSync) {
   const id = `l${++linkSeq}`;
   const link = { id, send: (m: unknown) => { if (conn.open) conn.send(m); }, close: () => conn.close() };
   let opened = false;
-  const onOpen = () => { if (!opened) { opened = true; e.open(link); } };
+  const onOpen = () => { if (!opened) { opened = true; s.open(link); } };
   conn.on("open", onOpen);
   if (conn.open) onOpen();
-  conn.on("data", (d) => engine === e && e.message(id, d));
-  const gone = () => engine === e && e.closed(id);
+  conn.on("data", (d) => sync === s && s.message(id, d));
+  const gone = () => sync === s && s.closed(id);
   conn.on("close", gone);
   conn.on("error", gone);
 }
@@ -240,6 +245,7 @@ export function hostAction(a: HostAction) {
 export function closeRoom() {
   engine?.shutdown("The host closed the room.");
   engine = null;
+  sync = null;
   setTimeout(() => { peer?.destroy(); peer = null; relay?.stop(); relay = null; }, 300);
   localStorage.removeItem(ROOM_KEY);
   leaveSeat();

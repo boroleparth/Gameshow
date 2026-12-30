@@ -21,14 +21,17 @@ interface PhoneStore {
   connected: boolean;
   resuming: boolean;
   message: string | null;
+  hostGone: boolean; // the relay answers but the host's device doesn't
 }
-export const usePhone = create<PhoneStore>(() => ({ state: null, connected: false, resuming: !!loadSeat(), message: null }));
+export const usePhone = create<PhoneStore>(() => ({ state: null, connected: false, resuming: !!loadSeat(), message: null, hostGone: false }));
 
 let peer: Peer | null = null;
 let conn: PhoneLink | null = null;
 let code: string | null = null;
 let seq = 0;
-const pending = new Map<number, (r: Ack<Record<string, unknown>>) => void>();
+/** lost: the answer never came, which says nothing about what the host decided. */
+type Reply = Ack<Record<string, unknown>> & { lost?: true };
+const pending = new Map<number, (r: Reply) => void>();
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
 function getPeer(): Promise<Peer> {
@@ -52,6 +55,7 @@ function getPeer(): Promise<Peer> {
 async function connectTo(roomCode: string, attempts = 2): Promise<void> {
   if (conn?.open && code === roomCode) return;
   conn?.close();
+  if (code !== roomCode) hostSyncs = false;
   code = roomCode;
   for (let i = 1; ; i++) {
     try { return await connectOnce(roomCode); }
@@ -66,9 +70,59 @@ async function connectTo(roomCode: string, attempts = 2): Promise<void> {
 async function connectOnce(roomCode: string): Promise<void> {
   const link = relayEnabled ? await dialRelay(roomCode) : await dialDirect(roomCode);
   conn = link;
-  usePhone.setState({ connected: true });
-  link.onData((d) => handle(d as ToPhone));
+  local = false;
+  rev = 0;
+  dueBy = nextSync = 0;
+  silent = false;
+  link.onData((d) => { if (conn === link) handle(d as ToPhone); });
   link.onClose(() => lost(link));
+  watch();
+}
+
+// ---- noticing a dead or stale connection (the host's half is shared/sync.ts)
+let rev = 0;            // the last update seen on this link
+let dueBy = 0;          // when the host's answer is due; 0 = not waiting for one
+let nextSync = 0;
+let hostSyncs = false;  // this host has answered before (one still on an older version never does)
+let lastTick = 0;
+let watching = false;
+let silent = false;     // the last link was dropped for not answering
+
+function sync(within: number) {
+  dueBy = Date.now() + within;
+  conn?.send({ t: "sync", rev });
+}
+
+function tick() {
+  const now = Date.now();
+  if (now - lastTick > 5000) dueBy = nextSync = 0; // this page was asleep: ask afresh before judging
+  lastTick = now;
+  if (local || !conn?.open) return;
+  if (dueBy) { if (now > dueBy && hostSyncs) drop(conn); }
+  else if (now >= nextSync) sync(6000);
+}
+
+/** Back from another app, or on a new network: find out at once if the link still works. */
+function wake() {
+  if (local || document.visibilityState !== "visible") return;
+  if (conn?.open) sync(3000);
+  else if (loadSeat()) { tries = 0; scheduleResume(50); }
+}
+
+function watch() {
+  if (watching) return;
+  watching = true;
+  lastTick = Date.now();
+  setInterval(tick, 1000);
+  document.addEventListener("visibilitychange", wake);
+  window.addEventListener("online", wake);
+}
+
+/** Give up on a link without waiting for the browser to notice it's dead. */
+function drop(link: PhoneLink) {
+  silent = true;
+  link.close();
+  lost(link);
 }
 
 /** Direct WebRTC link to the laptop, used when no relay is configured. */
@@ -111,7 +165,11 @@ async function dialDirect(roomCode: string): Promise<PhoneLink> {
 function handle(m: ToPhone) {
   if (!m || typeof m !== "object") return;
   if (m.t === "res") { pending.get(m.id)?.(m.res); pending.delete(m.id); }
-  else if (m.t === "state") usePhone.setState({ state: m.state, resuming: false });
+  else if (m.t === "sync") { hostSyncs = true; dueBy = 0; nextSync = Date.now() + 4000; }
+  else if (m.t === "state") {
+    if (m.rev) rev = m.rev;
+    usePhone.setState({ state: m.state, resuming: false, connected: true, hostGone: false });
+  }
   else if (m.t === "ended" || m.t === "kicked") leave(m.reason);
 }
 
@@ -144,17 +202,18 @@ function lost(c: PhoneLink) {
   if (conn !== c || local) return;
   conn = null;
   usePhone.setState({ connected: false });
-  for (const [id, cb] of pending) { cb({ ok: false, error: "Lost the connection." }); pending.delete(id); }
-  if (loadSeat()) scheduleResume(1500);
+  for (const [id, cb] of pending) { cb({ ok: false, lost: true, error: "Lost the connection." }); pending.delete(id); }
+  if (loadSeat()) scheduleResume();
 }
 
-function request(req: Request): Promise<Ack<Record<string, unknown>>> {
+function request(req: Request): Promise<Reply> {
   return new Promise((resolve) => {
-    if (!conn?.open) return resolve({ ok: false, error: "Not connected to the host." });
+    if (!conn?.open) return resolve({ ok: false, lost: true, error: "Not connected to the host." });
     const id = ++seq;
-    const t = setTimeout(() => { pending.delete(id); resolve({ ok: false, error: "The host didn't answer. Try again." }); }, 8000);
+    const t = setTimeout(() => { pending.delete(id); resolve({ ok: false, lost: true, error: "The host didn't answer. Try again." }); }, 8000);
     pending.set(id, (r) => { clearTimeout(t); resolve(r); });
     conn.send({ t: "req", id, req });
+    if (!local && (!dueBy || dueBy > Date.now() + 4000)) sync(4000); // someone is waiting: notice a dead link sooner
   });
 }
 
@@ -199,7 +258,7 @@ export function leave(message?: string) {
   if (retryTimer) clearTimeout(retryTimer);
   conn?.close();
   conn = null;
-  usePhone.setState({ state: null, resuming: false, connected: false, message: message ?? null });
+  usePhone.setState({ state: null, resuming: false, connected: false, hostGone: false, message: message ?? null });
 }
 
 export const setMessage = (message: string | null) => usePhone.setState({ message });
@@ -211,27 +270,36 @@ async function resume() {
   resuming = true;
   try {
     await connectTo(seat.code);
+    const link = conn;
     const r = await request({ type: "resume", playerId: seat.playerId, token: seat.token });
-    if (!r.ok) leave(r.error);
+    if (loadSeat()?.token !== seat.token) return; // left, or joined elsewhere, meanwhile
+    if (r.ok) tries = 0;
+    else if (!r.lost) leave(r.error); // the host said no: the seat is gone
+    else {
+      // No answer: keep the seat and dial again.
+      if (link && conn === link) drop(link);
+      else scheduleResume();
+      if (silent) usePhone.setState({ hostGone: true }); // the relay just picked up, so it's the host that isn't there
+    }
   } catch (e) {
     // Host laptop not reachable yet (reloading, asleep): keep trying quietly.
     if ((e as Error)?.message === "no-room" && !usePhone.getState().state) usePhone.setState({ resuming: true });
-    scheduleResume(3000);
+    usePhone.setState({ hostGone: (e as Error)?.message === "no-room" });
+    scheduleResume();
   } finally {
     resuming = false;
   }
 }
 
-function scheduleResume(ms: number) {
+let tries = 0;
+/** Try again soon, then less often: 0.3s, 1s, 2s, then every 3s. */
+function scheduleResume(ms = [300, 1000, 2000][tries++] ?? 3000) {
   if (retryTimer) clearTimeout(retryTimer);
   retryTimer = setTimeout(resume, ms);
 }
 
 /** Called once on load: return to a saved seat. */
 export function initPhone() {
+  watch();
   if (loadSeat()) resume();
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && loadSeat() && !conn?.open) scheduleResume(100);
-  });
-  window.addEventListener("online", () => { if (loadSeat() && !conn?.open) scheduleResume(100); });
 }

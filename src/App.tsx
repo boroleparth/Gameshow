@@ -13,7 +13,7 @@ import { useUpdate } from "./update";
 
 export function App() {
   const { mode } = useMode();
-  const { state, resuming, connected } = usePhone();
+  const { state, resuming, connected, hostGone } = usePhone();
   const host = useHost();
   const { updating } = useUpdate();
   const banner = updating && <div className="offline updating" role="status">Updating to the latest version…</div>;
@@ -22,6 +22,9 @@ export function App() {
   if (mode === "host" && host.game === "offscript" && host.view?.mode !== "online") return <>{banner}<HostScreen /></>;
 
   if (mode === "local") return <>{banner}<GlintLocal /><RotateOverlay /></>;
+
+  // A player whose link is down: is it their connection, or the host's device?
+  const link = connected || updating ? null : hostGone ? "Waiting for the host's device…" : "Reconnecting…";
 
   let body;
   if (mode === "host") {
@@ -36,11 +39,11 @@ export function App() {
       : <div className="screen waiting"><h1>Opening the room…</h1>{host.error && <p className="error">{host.error}</p>}</div>;
   } else if (mode === "phone" && state) {
     body = state.glint
-      ? <GlintGame state={state} status={connected || updating ? null : "Reconnecting…"} />
+      ? <GlintGame state={state} status={link} />
       : state.taste
-      ? <TasteGame state={state} status={connected || updating ? null : "Reconnecting…"} />
+      ? <TasteGame state={state} status={link} />
       : state.table
-      ? <OnlineGame state={state} status={connected || updating ? null : "Reconnecting…"} />
+      ? <OnlineGame state={state} status={link} />
       : <PlayerScreen me={state.me} code={state.code} sound={state.sound} />;
   } else if (mode === "phone" && resuming) {
     body = (
@@ -55,7 +58,7 @@ export function App() {
   return (
     <>
       {banner}
-      {mode === "phone" && state && !state.table && !state.glint && !state.taste && !connected && !updating && <div className="offline" role="status">Reconnecting…</div>}
+      {mode === "phone" && state && !state.table && !state.glint && !state.taste && link && <div className="offline" role="status">{link}</div>}
       {body}
       <RotateOverlay />
     </>
