@@ -43,7 +43,7 @@ export function App() {
       : state.taste
       ? <TasteGame state={state} status={link} />
       : state.table
-      ? <OnlineGame state={state} status={link} />
+      ? <OnlineGame state={state} host={state.host} status={link} />
       : <PlayerScreen me={state.me} code={state.code} sound={state.sound} />;
   } else if (mode === "phone" && resuming) {
     body = (

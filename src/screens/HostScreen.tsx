@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { HostAction, HostPlayer, HostView, ScoreLine, Settings } from "../../shared/types";
 import { CATEGORIES, MAX_NAME, MAX_PLAYERS, MIN_PLAYERS } from "../../shared/types";
-import { closeRoom, hostAction, useHost } from "../net/host";
+import { closeRoom, hostAction, roomAction, useHost } from "../net/host";
 import { setMode } from "../mode";
 import { Qr } from "../components/Qr";
 import { Avatar } from "../components/Avatar";
@@ -312,7 +312,7 @@ export function SettingsDialog({ h, onClose }: { h: HostView; onClose: () => voi
   const [err, setErr] = useState("");
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
-  const set = (patch: Partial<Settings>) => { const r = hostAction({ type: "settings", settings: patch }); setErr(r.ok ? "" : r.error); };
+  const set = async (patch: Partial<Settings>) => { const r = await roomAction({ type: "settings", settings: patch }); setErr(r.ok ? "" : r.error); };
   const toggleCat = (id: string) => set({ categories: s.categories.includes(id) ? s.categories.filter((c) => c !== id) : [...s.categories, id] });
 
   return (

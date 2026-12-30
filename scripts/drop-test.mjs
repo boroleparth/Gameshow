@@ -22,6 +22,9 @@ const start = (cmd, args, ready, cwd) => new Promise((res, rej) => {
   p.stderr.on("data", on);
 });
 
+const relay = () => start("npx", ["wrangler", "dev", "--ip", "127.0.0.1", "--port", "8787"], "Ready on", new URL("../relay/", import.meta.url).pathname);
+const stop = (p) => { try { process.kill(-p.pid, "SIGKILL"); } catch { p.kill(); } };
+
 let failures = 0;
 const check = (ok, msg) => { console.log(`${ok ? "PASS" : "FAIL"}  ${msg}`); if (!ok) failures++; };
 
@@ -147,22 +150,39 @@ const SCENES = {
     say(s, `the host reconnects and play carries on (${s}s)`);
   },
   async "the host's device stops, then comes back"(b, say) {
-    const all = await table(b), host = all[0], [, bo, cy] = all;
-    await until(all, (d) => d !== host);
+    const all = await table(b), [host, bo, cy] = all;
+    await until(all, (d) => d === bo); // the turn order is shuffled: Bo or Cy has the next turns
     const cdp = await host.page.context().newCDPSession(host.page);
     await cdp.send("Debugger.enable");
     await cdp.send("Debugger.pause");
-    const s = await within(22, async () => /host's device/.test(`${await bo.status()}`) && /host's device/.test(`${await cy.status()}`));
-    say(s, `players are told they're waiting for the host (${s}s)`);
+    const was = await cy.turn();
+    await take(bo);
+    say(await within(5, async () => (await cy.turn()) !== was && !(await bo.mine())), "play carries on with the host's device frozen");
+    await sleep(8000);
+    say(!(await bo.status()) && !(await cy.status()), "nobody else is told anything is wrong");
     await cdp.send("Debugger.disable");
     const r = await within(15, async () => await agree(all) && !(await Promise.all(all.map((d) => d.status()))).some(Boolean));
-    say(r, `everyone is back when the host returns (${r}s)`);
+    say(r, `the host is back in step (${r}s)`);
+  },
+  async "the host closes their browser for good"(b, say) {
+    const all = await table(b), [host, bo, cy] = all;
+    await until(all, (d) => d === host);
+    await host.page.context().close();
+    const s = await within(65, async () => {
+      if (await bo.mine() || await cy.mine()) return true;
+      for (const d of [bo, cy]) {
+        const menu = d.page.getByRole("button", { name: "Host", exact: true });
+        if (await menu.count()) { await menu.click(); await d.page.getByRole("menuitem", { name: /^Skip/ }).click(); await sleep(500); }
+      }
+      return false;
+    });
+    say(s, `another player gets the host's menu and skips the missing player (${s}s)`);
   },
 };
 
 try {
-  await Promise.all([
-    start("npx", ["wrangler", "dev", "--ip", "127.0.0.1", "--port", "8787"], "Ready on", new URL("../relay/", import.meta.url).pathname),
+  const [server] = await Promise.all([
+    relay(),
     start("npx", ["vite", "preview", "--outDir", "dist-test", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], "4173"),
   ]);
   const browser = await chromium.launch();
@@ -170,12 +190,26 @@ try {
     try { await scene(browser, (ok, msg) => check(!!ok, `${name}: ${msg}`)); }
     catch (e) { check(false, `${name}: ${e.message.split("\n")[0]}`); }
   }));
+
+  // The relay itself restarts in the middle of a game, as when a new version goes out.
+  const all = await table(browser);
+  await take(await until(all, () => true));
+  await sleep(500);
+  const before = await all[0].turn();
+  stop(server);
+  await sleep(1000);
+  await relay();
+  const s = await within(20, async () => await agree(all) && !(await Promise.all(all.map((d) => d.status()))).some(Boolean));
+  check(s && await all[0].turn() === before, `the relay restarts: everyone is back on the same turn (${s}s)`);
+  const mover = await until(all, () => true);
+  await take(mover);
+  check(await within(5, async () => !(await mover.mine()) && await agree(all)), "the relay restarts: the game goes on");
   await browser.close();
 } catch (e) {
   console.error(e);
   failures++;
 } finally {
-  procs.forEach((p) => { try { process.kill(-p.pid, "SIGKILL"); } catch { p.kill(); } });
+  procs.forEach(stop);
 }
 console.log(failures ? `\n${failures} problem(s)` : "\nEvery dropped connection recovered");
 process.exit(failures ? 1 : 0);

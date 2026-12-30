@@ -35,7 +35,7 @@ const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I or O
 export function randomInt(n: number): number {
   const max = Math.floor(0x100000000 / n) * n;
   const buf = new Uint32Array(1);
-  do globalThis.crypto.getRandomValues(buf); while (buf[0] >= max);
+  do crypto.getRandomValues(buf); while (buf[0] >= max);
   return buf[0] % n;
 }
 
@@ -165,7 +165,8 @@ export class Room {
     const lower = name.toLocaleLowerCase();
     const existing = this.players.find((p) => p.name.toLocaleLowerCase() === lower);
     if (existing) {
-      if (existing.token) throw new GameError(`"${existing.name}" is already on another phone. Pick another name, or ask the host to kick that device.`);
+      // Online, a seat whose device is gone can be taken back by name, as in the other games.
+      if (existing.token && (this.mode === "tv" || existing.connected)) throw new GameError(`"${existing.name}" is already on another phone. Pick another name, or ask the host to kick that device.`);
       existing.token = newId(24);
       return existing;
     }
@@ -548,7 +549,7 @@ export class Room {
       rounds: this.settings.rounds,
       hostId: this.hostId,
       players: this.players.filter((p) => p.token !== null || p.id === this.hostId).map((p) => ({
-        id: p.id, name: p.name, connected: p.connected || p.id === this.hostId,
+        id: p.id, name: p.name, connected: p.connected,
         inRound: !!r?.participants.includes(p.id), locked: !!r?.locked.includes(p.id), voted: !!r && p.id in r.votes,
         score: p.score, delta: p.delta,
       })),

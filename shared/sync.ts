@@ -10,7 +10,7 @@ import type { ToPhone } from "./types";
 export const SILENT_MS = 90_000;
 
 interface Engine {
-  open(link: Link): void;
+  open(link: Link, playerId?: string | null): void;
   message(linkId: string, raw: unknown): void;
   closed(linkId: string): void;
   broadcast(): void;
@@ -23,10 +23,10 @@ export class HostSync {
 
   constructor(readonly engine: Engine, private now: () => number = Date.now) {}
 
-  open(link: Link) {
+  open(link: Link, playerId: string | null = null) {
     const t: Tracked = { link, sent: 0, settled: 0, heardAt: null };
     this.links.set(link.id, t);
-    this.engine.open({ id: link.id, close: () => link.close(), send: (m) => link.send(m.t === "state" ? { ...m, rev: ++t.sent } : m) });
+    this.engine.open({ id: link.id, close: () => link.close(), send: (m) => link.send(m.t === "state" ? { ...m, rev: ++t.sent } : m) }, playerId);
   }
 
   message(id: string, raw: unknown) {

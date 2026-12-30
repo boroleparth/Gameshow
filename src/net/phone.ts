@@ -1,7 +1,8 @@
 // A player's phone: connects to the host laptop for the room code, through
 // the relay when one is configured, otherwise directly (WebRTC via PeerJS).
 import { create } from "zustand";
-import type { Ack, PlayerState, Request, ToPhone } from "../../shared/types";
+import type { Ack, HostAction, PlayerState, Request, ToPhone } from "../../shared/types";
+import { makeCode } from "../../shared/room";
 import { peerIdFor } from "../../shared/types";
 import type { Move } from "../../shared/glint/game";
 import type { GlintHostAction } from "../../shared/glint/types";
@@ -9,7 +10,7 @@ import type { TasteHostAction, TasteMove } from "../../shared/taste/types";
 import { newPeer, type Peer } from "./peer";
 import { dialRelay, relayEnabled, type PhoneLink } from "./relay";
 
-export interface Seat { code: string; playerId: string; token: string }
+export interface Seat { code: string; playerId: string; token: string; server?: boolean }
 const SEAT_KEY = "offscript.seat";
 
 export const loadSeat = (): Seat | null => { try { return JSON.parse(localStorage.getItem(SEAT_KEY) ?? "null"); } catch { return null; } };
@@ -68,7 +69,11 @@ async function connectTo(roomCode: string, attempts = 2): Promise<void> {
 }
 
 async function connectOnce(roomCode: string): Promise<void> {
-  const link = relayEnabled ? await dialRelay(roomCode) : await dialDirect(roomCode);
+  adopt(relayEnabled ? await dialRelay(roomCode) : await dialDirect(roomCode));
+}
+
+/** Use this link from now on. */
+function adopt(link: PhoneLink) {
   conn = link;
   local = false;
   rev = 0;
@@ -236,9 +241,34 @@ export async function peek(roomCode: string): Promise<Ack<{ openNames: string[] 
 export async function join(roomCode: string, name: string): Promise<Ack> {
   try { await connectTo(roomCode); } catch (e) { return { ok: false, error: friendly(e) }; }
   const r = await request({ type: "join", name });
-  if (r.ok) saveSeat({ code: roomCode, playerId: String(r.playerId), token: String(r.token) });
+  if (r.ok) saveSeat({ code: roomCode, playerId: String(r.playerId), token: String(r.token), server: conn?.server });
   return r;
 }
+
+/** Opens an online room on the relay and takes its first seat, which makes this player the host. */
+export async function createRoom(game: string, name: string): Promise<Ack> {
+  for (let i = 0; i < 6; i++) {
+    const c = makeCode();
+    let link: PhoneLink;
+    try { link = await dialRelay(c, game); }
+    catch (e) {
+      if ((e as Error).message === "taken") continue; // someone is using that code: try another
+      return { ok: false, error: "Can't reach the game server. Check that you're online, then try again." };
+    }
+    conn?.close();
+    code = c;
+    hostSyncs = false;
+    adopt(link);
+    const r = await join(c, name);
+    if (!r.ok) leave();
+    return r;
+  }
+  return { ok: false, error: "Couldn't find a free room code. Try again." };
+}
+/** Off Script online: the host's buttons, in a room the relay runs. */
+export function hostRequest(action: HostAction): Promise<Ack> { return request({ type: "host", action }); }
+/** Close a room the relay runs, for everyone. */
+export function closeServerRoom() { conn?.send({ t: "req", id: ++seq, req: { type: "close" } }); leave(); }
 
 export function lock(roundId: string, answer?: string) { return request({ type: "lock", roundId, ...(answer !== undefined ? { answer } : {}) }); }
 export function vote(roundId: string, target: string) { return request({ type: "vote", roundId, target }); }
@@ -279,9 +309,11 @@ async function resume() {
       // No answer: keep the seat and dial again.
       if (link && conn === link) drop(link);
       else scheduleResume();
-      if (silent) usePhone.setState({ hostGone: true }); // the relay just picked up, so it's the host that isn't there
+      if (silent && !seat.server) usePhone.setState({ hostGone: true }); // the relay just picked up, so it's the host that isn't there
     }
   } catch (e) {
+    // The relay runs this room and says it isn't there: it was closed, or nobody used it for hours.
+    if (seat.server && (e as Error)?.message === "no-room") return leave("That room has closed.");
     // Host laptop not reachable yet (reloading, asleep): keep trying quietly.
     if ((e as Error)?.message === "no-room" && !usePhone.getState().state) usePhone.setState({ resuming: true });
     usePhone.setState({ hostGone: (e as Error)?.message === "no-room" });

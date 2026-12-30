@@ -1,7 +1,7 @@
 // Runs the room on the host laptop. Phones connect to it directly.
 import { create } from "zustand";
 import type { DataConnection } from "peerjs";
-import type { HostAction, HostView, PlayMode, QuestionBank, Settings } from "../../shared/types";
+import type { Ack, HostAction, HostView, PlayMode, QuestionBank, Settings } from "../../shared/types";
 import { peerIdFor } from "../../shared/types";
 import { Room, makeCode, newId, type RoomSnapshot } from "../../shared/room";
 import { HostEngine } from "../../shared/engine";
@@ -9,7 +9,7 @@ import { HostSync } from "../../shared/sync";
 import bankJson from "../../shared/questions.json";
 import { newPeer, type Peer } from "./peer";
 import { RelayHost, relayEnabled } from "./relay";
-import { attachLocal, joinLocal, leave as leaveSeat } from "./phone";
+import { attachLocal, closeServerRoom, hostRequest, joinLocal, leave as leaveSeat } from "./phone";
 import { GlintRoom, type GlintSnapshot } from "../../shared/glint/game";
 import { GlintEngine } from "../../shared/glint/engine";
 import { TasteRoom, type TasteSnapshot } from "../../shared/taste/game";
@@ -76,6 +76,11 @@ export function forgetSavedRoom() {
 export const savedSettings = (): Partial<Settings> | undefined => {
   try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") ?? undefined; } catch { return undefined; }
 };
+
+/** Remember the host's choices for their next room. */
+function saveSettings(s: Partial<Settings>) {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...savedSettings(), ...s })); } catch { /* storage blocked */ }
+}
 
 function save(snap: RoomSnapshot | GlintSnapshot | TasteSnapshot) {
   try {
@@ -236,13 +241,22 @@ function wire(conn: DataConnection, s: HostSync) {
   conn.on("error", gone);
 }
 
-export function hostAction(a: HostAction) {
+/** The host's buttons in an online Off Script room, wherever the room runs. */
+export async function roomAction(a: HostAction): Promise<Ack> {
+  if (engine) return hostAction(a);
+  const r = await hostRequest(a);
+  if (r.ok && a.type === "settings") saveSettings(a.settings);
+  return r;
+}
+
+export function hostAction(a: HostAction): Ack {
   if (!(engine instanceof HostEngine)) return { ok: false as const, error: "No room open." };
   return engine.action(a);
 }
 
 /** Close the room for everyone and forget it on this laptop. */
 export function closeRoom() {
+  if (!engine) return closeServerRoom();
   engine?.shutdown("The host closed the room.");
   engine = null;
   sync = null;
