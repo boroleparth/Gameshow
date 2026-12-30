@@ -33,7 +33,7 @@ describe("a room the relay runs", () => {
   it("carries on without the host, hands over the buttons after a while, and gives them back", () => {
     const { room, join, device, later } = open("glint");
     const a = join("a", "Ana"), b = join("b", "Bo"), c = join("c", "Cy");
-    const [ana, bo] = [room.seatOf("a"), room.seatOf("b")];
+    const ana = room.seatOf("a");
     const token = a.got.find((m) => m.res?.token).res.token;
     expect(a.ask({ type: "glintHost", action: { type: "start" } }).ok).toBe(true);
     room.closedLink("a");
@@ -42,8 +42,10 @@ describe("a room the relay runs", () => {
     if (mover) expect(mover.ask({ type: "glint", move: { type: "take", gems: ["ruby", "jade", "amber"] } }).ok).toBe(true);
     expect(b.ask({ type: "glintHost", action: { type: "skipTurn" } }).ok).toBe(false);
     later(HOST_AWAY_MS); b.sync();
-    expect(c.state().glint.hostId).toBe(bo);
-    expect(b.ask({ type: "glintHost", action: { type: "skipTurn" } }).ok).toBe(true);
+    // Glint shuffles the seats, so the stand-in is Bo or Cy.
+    const standIn = [b, c].find((d) => room.seatOf(d.id) === c.state().glint.hostId)!;
+    expect(standIn).toBeDefined();
+    expect(standIn.ask({ type: "glintHost", action: { type: "skipTurn" } }).ok).toBe(true);
     const back = device("a2");
     expect(back.ask({ type: "resume", playerId: ana, token }).ok).toBe(true);
     expect(c.state().glint.hostId).toBe(ana);
