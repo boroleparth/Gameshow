@@ -117,6 +117,7 @@ button.pt-card:not(:disabled) { cursor: pointer; }
 .pt-code strong { font-weight: 600; font-size: 1em; letter-spacing: 0.05em; line-height: 1; margin-right: -0.05em; color: var(--ink); }
 .pt-stand.lobby { display: flex; flex-direction: column; align-items: center; gap: calc(12px + 22 * var(--u)); }
 .pt-stand.lobby .pt-question { width: 100%; }
+.pt-stand.lobby .pt-btn { white-space: nowrap; }
 .pt-stand.lobby::after { display: none; }
 
 /* ---------- panel along the bottom ---------- */
@@ -181,6 +182,7 @@ button.pt-card:not(:disabled) { cursor: pointer; }
 .pt-who small { display: block; font: 700 0.85rem/1.3 var(--body); color: var(--muted); }
 .pt-list .away .pt-head { opacity: 0.45; }
 .pt-list .pt-btn { min-height: 44px; font-size: 0.95rem; padding: 4px 12px; }
+.pt-dialog .pt-choice { flex-wrap: wrap; }
 .pt-note { color: var(--muted); font-size: 0.95rem; }
 
 /* ---------- upright phones ---------- */
@@ -193,6 +195,7 @@ button.pt-card:not(:disabled) { cursor: pointer; }
 .pt.tall .pt-panel p { margin-top: 10px; font-size: 1.06rem; }
 .pt.tall .pt-panel-acts .pt-btn { flex: 1; min-height: 58px; font-size: 1.25rem; }
 .pt.tall .pt-panel.lobby { gap: 14px; }
+.pt.tall .pt-panel.lobby > .pt-btn { flex: none; }
 .pt.tall .pt-stand.lobby { gap: calc(10px + 14 * var(--u)); }
 .pt.tall.phase-lobby .pt-sub { display: none; }
 .pt.tall .pt-choice .pt-btn { flex: 1; padding: 6px 8px; }
